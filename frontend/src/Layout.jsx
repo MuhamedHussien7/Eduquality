@@ -1,0 +1,34 @@
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useAuth } from "./AuthContext.jsx";
+
+export default function Layout() {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = () => {
+    logout();
+    navigate("/login", { replace: true });
+  };
+
+  return (
+    <div className="page">
+      <header className="top">
+        <span className="brand">EduQuality AI</span>
+        <span className="brand-sub">منصة إدارة جودة التعليم</span>
+        <span className="top__spacer" />
+        <span className="top__user">
+          {user.first_name} {user.last_name}
+        </span>
+        <button type="button" className="btn btn--ghost" onClick={handleLogout}>
+          تسجيل الخروج
+        </button>
+      </header>
+      <nav className="nav" aria-label="التنقل الرئيسي">
+        <NavLink to="/" end>الرئيسية</NavLink>
+        <NavLink to="/structure">الهيكل الأكاديمي</NavLink>
+        <NavLink to="/calendar">التقويم الدراسي</NavLink>
+      </nav>
+      <Outlet />
+    </div>
+  );
+}

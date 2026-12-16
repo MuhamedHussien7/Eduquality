@@ -1,0 +1,38 @@
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.security import decode_access_token
+from app.models import Users
+from app.services.users import get_permission_codes
+
+bearer = HTTPBearer(auto_error=False)
+
+
+def get_current_user(
+    creds: HTTPAuthorizationCredentials | None = Depends(bearer),
+    db: Session = Depends(get_db),
+) -> Users:
+    unauthorized = HTTPException(status.HTTP_401_UNAUTHORIZED, "not_authenticated",
+                                 headers={"WWW-Authenticate": "Bearer"})
+    if creds is None:
+        raise unauthorized
+    user_id = decode_access_token(creds.credentials)
+    if user_id is None:
+        raise unauthorized
+    user = db.get(Users, user_id)
+    if user is None or not user.is_active:
+        raise unauthorized
+    return user
+
+
+def require_permission(code: str):
+    """Dependency factory: `Depends(require_permission("user.manage"))`."""
+
+    def checker(user: Users = Depends(get_current_user), db: Session = Depends(get_db)) -> Users:
+        if code not in get_permission_codes(db, user.id):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "forbidden")
+        return user
+
+    return checker

@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     postgres_host: str = "localhost"
     postgres_port: int = 5432
     secret_key: str = "dev-only-change-me"
+    access_token_expire_minutes: int = 480
     cors_origins: str = "http://localhost:5173"
 
     @property
