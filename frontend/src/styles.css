@@ -1,0 +1,69 @@
+:root {
+  --bg: #f4f6f5;
+  --surface: #ffffff;
+  --ink: #10231d;
+  --muted: #5b6d66;
+  --line: #d5ddd9;
+  --accent: #1b6b57;
+  --warn: #b3452c;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1b17;
+    --surface: #16261f;
+    --ink: #e8f0ec;
+    --muted: #93a79e;
+    --line: #28392f;
+    --accent: #4fb596;
+    --warn: #e07a5f;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "IBM Plex Sans Arabic", system-ui, sans-serif;
+  line-height: 1.7;
+}
+
+.page { min-height: 100vh; }
+
+.top {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: 18px clamp(16px, 5vw, 48px);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.brand { font-weight: 700; font-size: 1.15rem; letter-spacing: 0.01em; direction: ltr; }
+.brand-sub { color: var(--muted); font-size: 0.95rem; }
+
+.main { max-width: 680px; margin: 0 auto; padding: 48px clamp(16px, 5vw, 24px); }
+h1 { font-size: 2rem; margin: 0 0 8px; font-weight: 700; }
+.lead { margin: 0 0 32px; color: var(--muted); max-width: 52ch; }
+
+.checks { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.row { display: flex; align-items: center; gap: 14px; padding: 16px 18px; }
+.row + .row { border-top: 1px solid var(--line); }
+.row__main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.row__detail { color: var(--muted); font-size: 0.92rem; overflow-wrap: anywhere; }
+.row__state { font-size: 0.92rem; font-weight: 600; }
+
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; }
+.row--ok .dot { background: var(--accent); }
+.row--ok .row__state { color: var(--accent); }
+.row--fail .dot { background: var(--warn); }
+.row--fail .row__state { color: var(--warn); }
+.row--loading .row__state { color: var(--muted); font-weight: 400; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .row--loading .dot { animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.35; } }
+}
