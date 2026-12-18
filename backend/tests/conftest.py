@@ -8,7 +8,8 @@ from app.core.database import SessionLocal
 from app.main import app
 from app.models import Universities, Users
 from app.services.users import create_user
-from tests.helpers import PASSWORD
+from tests.helpers import PASSWORD, auth
+from sqlalchemy import text
 
 
 @pytest.fixture(scope="session")
@@ -38,4 +39,29 @@ def make_user(university_id):
     yield _make
     with SessionLocal() as db:
         db.execute(delete(Users).where(Users.id.in_(created)))
+        db.commit()
+
+
+@pytest.fixture()
+def world(client, make_user, university_id):
+    """A faculty / department / program / year / semester to import against."""
+    tag = "T_" + uuid.uuid4().hex[:5]
+    admin = auth(client, make_user("super_admin"))
+    h = admin
+    f = client.post("/api/v1/faculties", headers=h, json={"university_id": university_id, "name": "ك", "code": tag}).json()
+    d = client.post("/api/v1/departments", headers=h, json={"faculty_id": f["id"], "name": "ق", "code": tag + "D"}).json()
+    client.post("/api/v1/programs", headers=h, json={"department_id": d["id"], "name": "ب", "code": tag + "P"})
+    y = client.post("/api/v1/academic-years", headers=h, json={"university_id": university_id, "name": tag + "Y",
+                    "start_date": "2090-09-01", "end_date": "2091-06-30"}).json()
+    client.post("/api/v1/semesters", headers=h, json={"academic_year_id": y["id"], "name": "الفصل الثاني",
+                "start_date": "2091-02-01", "end_date": "2091-06-01"})
+    yield {"tag": tag, "h": h, "dept": tag + "D", "prog": tag + "P", "year": tag + "Y", "sem": "الفصل الثاني"}
+    with SessionLocal() as db:
+        db.execute(text("DELETE FROM surveys WHERE title LIKE '%T\\_%'"))
+        db.execute(text("DELETE FROM feedback WHERE comment LIKE '%T\\_TESTCOMMENT%'"))
+        db.execute(text("DELETE FROM users WHERE email LIKE 't\\_%@students.invalid'"))
+        db.execute(text("DELETE FROM courses WHERE course_code LIKE 'T\\_%'"))
+        db.execute(text("DELETE FROM faculties WHERE code LIKE 'T\\_%'"))
+        db.execute(text("DELETE FROM academic_years WHERE name LIKE 'T\\_%'"))
+        db.execute(text("DELETE FROM audit_logs WHERE entity_type IN ('faculty','department','program','academic_year','semester','import')"))
         db.commit()

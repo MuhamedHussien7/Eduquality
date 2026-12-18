@@ -2,7 +2,7 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "./AuthContext.jsx";
 
 export default function Layout() {
-  const { user, logout } = useAuth();
+  const { user, logout, can } = useAuth();
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -27,6 +27,8 @@ export default function Layout() {
         <NavLink to="/" end>الرئيسية</NavLink>
         <NavLink to="/structure">الهيكل الأكاديمي</NavLink>
         <NavLink to="/calendar">التقويم الدراسي</NavLink>
+        {(can("survey.generate") || can("survey.view_results")) && <NavLink to="/surveys">الاستبيانات</NavLink>}
+        {can("data.import") && <NavLink to="/import">استيراد البيانات</NavLink>}
       </nav>
       <Outlet />
     </div>

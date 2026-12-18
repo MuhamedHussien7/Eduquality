@@ -39,6 +39,59 @@ async function request(path, { method = "GET", body, auth = true } = {}) {
   return res.json();
 }
 
+async function upload(path, file, fields = {}) {
+  const form = new FormData();
+  form.append("file", file);
+  for (const [k, v] of Object.entries(fields)) if (v !== "" && v != null) form.append(k, v);
+  const res = await fetch(`${BASE}${path}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${tokenStore.get()}` },
+    body: form,
+  });
+  if (res.status === 401) onUnauthorized();
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, data.detail);
+  }
+  return res.json();
+}
+
+async function downloadFile(path, filename) {
+  const res = await fetch(`${BASE}${path}`, { headers: { Authorization: `Bearer ${tokenStore.get()}` } });
+  if (res.status === 401) onUnauthorized();
+  if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => ({}))).detail);
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export const importApi = {
+  template: () => downloadFile("/api/v1/import/template", "eduquality_import_template.xlsx"),
+  preview: (file) => upload("/api/v1/import/preview", file),
+  commit: (file) => upload("/api/v1/import/commit", file),
+};
+
+export const surveyApi = {
+  templates: () => request("/api/v1/survey-templates"),
+  courses: () => request("/api/v1/courses"),
+  uploadSchedule: (file, fields) => upload("/api/v1/schedules", file, fields),
+  schedule: (id) => request(`/api/v1/schedules/${id}`),
+  fixEntry: (id, body) => request(`/api/v1/schedule-entries/${id}`, { method: "PATCH", body }),
+  generate: (uploadId, body) => request(`/api/v1/schedules/${uploadId}/generate`, { method: "POST", body }),
+  list: (params) => request(`/api/v1/surveys${params ? `?${new URLSearchParams(params)}` : ""}`),
+  patch: (id, body) => request(`/api/v1/surveys/${id}`, { method: "PATCH", body }),
+  remove: (id) => request(`/api/v1/surveys/${id}`, { method: "DELETE" }),
+};
+
+export const publicApi = {
+  get: (token) => request(`/api/v1/public/surveys/${token}`, { auth: false }),
+  submit: (token, body) =>
+    request(`/api/v1/public/surveys/${token}/responses`, { method: "POST", body, auth: false }),
+};
+
 export const api = {
   health: () => request("/api/health", { auth: false }),
   universities: () => request("/api/v1/universities", { auth: false }),

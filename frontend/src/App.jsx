@@ -5,6 +5,10 @@ import Login from "./pages/Login.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import Structure from "./pages/Structure.jsx";
 import Calendar from "./pages/Calendar.jsx";
+import Import from "./pages/Import.jsx";
+import Surveys from "./pages/Surveys.jsx";
+import GenerateSurveys from "./pages/GenerateSurveys.jsx";
+import PublicSurvey from "./pages/PublicSurvey.jsx";
 
 function Protected({ children }) {
   const { user, loading } = useAuth();
@@ -17,6 +21,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/s/:token" element={<PublicSurvey />} />
       <Route
         element={
           <Protected>
@@ -27,6 +32,9 @@ export default function App() {
         <Route path="/" element={<Dashboard />} />
         <Route path="/structure" element={<Structure />} />
         <Route path="/calendar" element={<Calendar />} />
+        <Route path="/import" element={<Import />} />
+        <Route path="/surveys" element={<Surveys />} />
+        <Route path="/surveys/new" element={<GenerateSurveys />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

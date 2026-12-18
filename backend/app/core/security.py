@@ -1,5 +1,8 @@
 from datetime import datetime, timedelta, timezone
 
+import hashlib
+import hmac
+
 import bcrypt
 import jwt
 
@@ -38,3 +41,9 @@ def decode_access_token(token: str) -> int | None:
         return int(payload["sub"])
     except (jwt.PyJWTError, KeyError, ValueError):
         return None
+
+
+def respondent_hash(survey_id: int, client_token: str) -> str:
+    """Anonymous fingerprint of 'this browser answered this survey' (cannot be traced to a student)."""
+    key = get_settings().secret_key.encode("utf-8")
+    return hmac.new(key, f"{survey_id}:{client_token}".encode("utf-8"), hashlib.sha256).hexdigest()

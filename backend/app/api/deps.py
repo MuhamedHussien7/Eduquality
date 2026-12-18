@@ -36,3 +36,14 @@ def require_permission(code: str):
         return user
 
     return checker
+
+
+def require_any_permission(*codes: str):
+    """Dependency factory: passes when the user has at least one of the permissions."""
+
+    def checker(user: Users = Depends(get_current_user), db: Session = Depends(get_db)) -> Users:
+        if not set(codes) & get_permission_codes(db, user.id):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "forbidden")
+        return user
+
+    return checker
