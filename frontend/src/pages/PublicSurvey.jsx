@@ -26,6 +26,15 @@ const wasDone = (token) => {
   }
 };
 
+// Paragraphs are separated by a blank line; **text** is shown in bold.
+function Intro({ text }) {
+  return text.split(/\n{2,}/).map((para, i) => (
+    <p key={i} className="lead">
+      {para.split(/\*\*(.+?)\*\*/g).map((part, j) => (j % 2 ? <strong key={j}>{part}</strong> : part))}
+    </p>
+  ));
+}
+
 function Shell({ children }) {
   return (
     <div className="survey-page">
@@ -120,7 +129,7 @@ export default function PublicSurvey() {
   return (
     <Shell>
       <h1>{survey.title}</h1>
-      {survey.description && <p className="lead">{survey.description}</p>}
+      {survey.description && <Intro text={survey.description} />}
       <form onSubmit={submit} noValidate>
         {survey.sections.map((sec, i) => (
           <section key={i} className="survey-section">

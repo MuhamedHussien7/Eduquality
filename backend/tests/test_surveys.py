@@ -164,6 +164,8 @@ def test_public_page_and_anonymous_response_flow(client, setup):
     assert page.status_code == 200
     pub = page.json()
     assert pub["status"] == "open" and len(pub["sections"]) == 6
+    assert "كلية الحاسبات والذكاء الاصطناعي" in pub["description"] and "سرية تامة" in pub["description"]
+    assert "**هذا الاستبيان**" in pub["description"] and pub["description"].count("\n\n") == 2
     assert sum(len(x["questions"]) for x in pub["sections"]) == 20
     body = {"client_token": client_token(), "answers": answers_for(pub)}
     assert client.post(f"{API}/public/surveys/{tok}/responses", json=body).status_code == 201

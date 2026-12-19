@@ -119,7 +119,7 @@ export default function Surveys() {
               </div>
               <p className="survey-card__stats">
                 <b>{s.response_count}</b> رد من <b>{s.enrolled_count}</b> مسجّل
-                {s.response_rate != null && <span className="muted"> ({s.response_rate}%)</span>}
+                {s.response_rate != null && <span className="muted"> (<bdi dir="ltr">{s.response_rate}%</bdi>)</span>}
                 {s.enrolled_count === 0 && <span className="muted"> — لا يوجد طلاب مسجلون في هذه المادة بعد</span>}
               </p>
               <span className="actions">

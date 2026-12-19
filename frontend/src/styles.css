@@ -196,14 +196,20 @@ details summary { cursor: pointer; margin-top: 14px; color: var(--accent); }
 .survey-page__brand { font-weight: 700; direction: ltr; text-align: start; color: var(--muted); margin-bottom: 18px; }
 .survey-page h1 { font-size: 1.5rem; line-height: 1.5; margin: 0 0 8px; }
 .survey-section h2 { font-size: 1.1rem; margin: 32px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
-.question { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 14px; margin: 0 0 12px; min-width: 0; }
+.question { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 16px; margin: 0 0 12px; min-width: 0; }
 .question--missing { border-color: var(--warn); }
-.question legend { padding: 0 6px; font-weight: 600; line-height: 1.6; max-width: 100%; }
+.question legend { float: inline-start; width: 100%; padding: 0; margin: 0 0 12px; font-weight: 600; line-height: 1.7; }
+.question legend + * { clear: both; }
 .req { color: var(--warn); }
-.options { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.options { display: grid; grid-template-columns: 1fr; gap: 6px; }
 .option { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; min-height: 48px; }
 .option input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
 .option--on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+@media (min-width: 700px) {
+  .options { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); }
+  .option { flex-direction: column; justify-content: center; text-align: center; gap: 8px; padding: 12px 6px; }
+}
 .question textarea { width: 100%; font: inherit; padding: 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); margin-top: 8px; resize: vertical; }
 .survey-footer { position: sticky; bottom: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--bg); padding: 12px 0; border-top: 1px solid var(--line); margin-top: 20px; }
-@media (min-width: 560px) { .options { flex-direction: row; flex-wrap: wrap; } .option { flex: 1 1 auto; } }
+
+.survey-page .lead { max-width: none; color: var(--ink); line-height: 1.95; margin: 0 0 14px; }
