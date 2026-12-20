@@ -126,6 +126,7 @@ export default function Surveys() {
                 <button type="button" className="btn btn--small" onClick={() => copy(s)}>
                   {copied === s.id ? "تم النسخ ✓" : "نسخ الرابط"}
                 </button>
+                <Link className="btn btn--small" to={`/surveys/${s.id}/results`}>النتائج</Link>
                 <a className="btn btn--small btn--ghost" href={publicUrl(s.public_token)} target="_blank" rel="noreferrer">فتح الصفحة</a>
                 {canManage && (
                   <>

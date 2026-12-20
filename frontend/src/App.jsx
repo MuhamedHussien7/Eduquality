@@ -9,6 +9,7 @@ import Import from "./pages/Import.jsx";
 import Surveys from "./pages/Surveys.jsx";
 import GenerateSurveys from "./pages/GenerateSurveys.jsx";
 import PublicSurvey from "./pages/PublicSurvey.jsx";
+import Results from "./pages/Results.jsx";
 
 function Protected({ children }) {
   const { user, loading } = useAuth();
@@ -35,6 +36,7 @@ export default function App() {
         <Route path="/import" element={<Import />} />
         <Route path="/surveys" element={<Surveys />} />
         <Route path="/surveys/new" element={<GenerateSurveys />} />
+        <Route path="/surveys/:id/results" element={<Results />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

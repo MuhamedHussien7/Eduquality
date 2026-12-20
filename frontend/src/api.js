@@ -56,14 +56,15 @@ async function upload(path, file, fields = {}) {
   return res.json();
 }
 
-async function downloadFile(path, filename) {
-  const res = await fetch(`${BASE}${path}`, { headers: { Authorization: `Bearer ${tokenStore.get()}` } });
+async function downloadFile(path, filename, method = "GET") {
+  const res = await fetch(`${BASE}${path}`, { method, headers: { Authorization: `Bearer ${tokenStore.get()}` } });
   if (res.status === 401) onUnauthorized();
   if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => ({}))).detail);
   const url = URL.createObjectURL(await res.blob());
+  const fromServer = /filename="?([^";]+)"?/.exec(res.headers.get("Content-Disposition") ?? "")?.[1];
   const a = document.createElement("a");
   a.href = url;
-  a.download = filename;
+  a.download = fromServer ?? filename;
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -72,6 +73,11 @@ export const importApi = {
   template: () => downloadFile("/api/v1/import/template", "eduquality_import_template.xlsx"),
   preview: (file) => upload("/api/v1/import/preview", file),
   commit: (file) => upload("/api/v1/import/commit", file),
+};
+
+export const resultsApi = {
+  get: (id) => request(`/api/v1/surveys/${id}/results`),
+  report: (id) => downloadFile(`/api/v1/surveys/${id}/report`, `survey_analysis_${id}.docx`, "POST"),
 };
 
 export const surveyApi = {

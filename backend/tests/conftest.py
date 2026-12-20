@@ -57,8 +57,10 @@ def world(client, make_user, university_id):
                 "start_date": "2091-02-01", "end_date": "2091-06-01"})
     yield {"tag": tag, "h": h, "dept": tag + "D", "prog": tag + "P", "year": tag + "Y", "sem": "الفصل الثاني"}
     with SessionLocal() as db:
+        db.execute(text("DELETE FROM feedback WHERE survey_id IN (SELECT id FROM surveys WHERE title LIKE '%T\\_%')"))
+        db.execute(text("DELETE FROM survey_analysis_runs WHERE survey_id IN (SELECT id FROM surveys WHERE title LIKE '%T\\_%')"))
+        db.execute(text("DELETE FROM generated_reports WHERE title LIKE '%T\\_%'"))
         db.execute(text("DELETE FROM surveys WHERE title LIKE '%T\\_%'"))
-        db.execute(text("DELETE FROM feedback WHERE comment LIKE '%T\\_TESTCOMMENT%'"))
         db.execute(text("DELETE FROM users WHERE email LIKE 't\\_%@students.invalid'"))
         db.execute(text("DELETE FROM courses WHERE course_code LIKE 'T\\_%'"))
         db.execute(text("DELETE FROM faculties WHERE code LIKE 'T\\_%'"))

@@ -1,0 +1,151 @@
+from io import BytesIO
+
+import pytest
+from docx import Document
+from sqlalchemy import text
+
+from app.core.database import SessionLocal
+from tests.helpers import auth
+from tests.test_surveys import (API, _faculty_id, client_token, make_survey, setup, surveys_of)  # noqa: F401
+
+COMMENTS = [  # one dict per response: (liked, disliked, suggestion)
+    {"liked": "الشرح ممتاز والدكتور متعاون جدا T_TESTCOMMENT", "disliked": "عدم اتاحة كل المحاضرات اونلاين", "suggestion": "توفير برامج من الكلية"},
+    {"liked": "التطبيق العملي مفيد", "disliked": "لا يوجد", "suggestion": "لا شئ"},
+    {"disliked": "لا شئ", "suggestion": "تسهيل الامتحانات"},
+    {},
+]
+OPTION_INDEX = [0, 0, 1, 2]   # أوافق بشدة, أوافق بشدة, أوافق, صحيح إلى حد ما  -> 5, 5, 4, 3
+
+
+def kind_of(question_text):
+    return "disliked" if "لم يعجبك" in question_text else "suggestion" if "اقتراح" in question_text else "liked"
+
+
+def respond(client, token, idx, comments):
+    pub = client.get(f"{API}/public/surveys/{token}").json()
+    answers = []
+    for sec in pub["sections"]:
+        for q in sec["questions"]:
+            if q["options"]:
+                answers.append({"question_id": q["id"], "option_id": q["options"][idx]["id"]})
+            elif comments.get(kind_of(q["text"])):
+                answers.append({"question_id": q["id"], "text": comments[kind_of(q["text"])]})
+    r = client.post(f"{API}/public/surveys/{token}/responses", json={"client_token": client_token(), "answers": answers})
+    assert r.status_code == 201, r.text
+
+
+@pytest.fixture()
+def filled(client, setup):
+    s = make_survey(client, setup)
+    for idx, c in zip(OPTION_INDEX, COMMENTS):
+        respond(client, s["public_token"], idx, c)
+    return {**setup, "survey": s}
+
+
+def get_results(client, f):
+    return client.get(f"{API}/surveys/{f['survey']['id']}/results", headers=f["h"]).json()
+
+
+def test_statistics_match_hand_calculation(client, filled):
+    r = get_results(client, filled)
+    assert r["responses"] == 4 and r["enrolled"] == 4 and r["response_rate"] == 100.0
+    q = r["sections"][0]["questions"][0]
+    assert [o["count"] for o in q["options"]] == [2, 1, 1, 0, 0]
+    assert [o["pct"] for o in q["options"]] == [50, 25, 25, 0, 0]
+    assert q["mean"] == 4.25 and q["satisfaction"] == 85.0 and q["band"] == "excellent"
+    assert q["std_dev"] == pytest.approx(0.957, abs=0.001)
+    assert (q["positive_pct"], q["neutral_pct"], q["negative_pct"]) == (75, 25, 0)
+    assert [len(s["questions"]) for s in r["sections"]] == [4, 4, 4, 4, 1]
+    assert r["sections"][0]["average"] == 85.0 and r["overall"] == 85.0 and r["overall_band"] == "excellent"
+    assert r["course_name"] == "Networks" and r["course_code"].endswith("C1")
+    assert r["instructors"] == ["د. أحمد"]            # taken from the uploaded schedule
+    assert "85" in r["executive_summary"] and "100.0%" in r["executive_summary"]
+
+
+def test_rating_bands_use_the_template_thresholds(client, setup):
+    s = make_survey(client, setup)
+    for idx in (2, 3):   # 3 and 2 -> mean 2.5 -> 50%
+        respond(client, s["public_token"], idx, {})
+    r = client.get(f"{API}/surveys/{s['id']}/results", headers=setup["h"]).json()
+    assert r["overall"] == 50.0 and r["overall_band"] == "low"
+    assert r["sections"][0]["questions"][0]["negative_pct"] == 50
+    with SessionLocal() as db:   # 70..80 is 'satisfied'
+        assert db.execute(text("SELECT satisfaction_thresholds FROM survey_templates WHERE id = "
+                               "(SELECT template_id FROM surveys WHERE id=:i)"), {"i": s["id"]}).scalar_one() == {"low_below": 70, "excellent_from": 80}
+
+
+def test_open_questions_themes_and_sentiment(client, filled):
+    qs = {q["kind"]: q for q in get_results(client, filled)["open_questions"]}
+    liked, disliked, sug = qs["liked"], qs["disliked"], qs["suggestion"]
+    assert (liked["count"], liked["none_count"]) == (2, 0)
+    assert {c["sentiment"] for c in liked["comments"]} == {"positive"}
+    assert {"الشرح وأسلوب التدريس", "الجانب العملي والتطبيق"} <= {t["label"] for t in liked["themes"]}
+    assert (disliked["count"], disliked["none_count"]) == (3, 2)           # "لا يوجد" and "لا شئ" are not complaints
+    assert [c["text"] for c in disliked["comments"]] == ["عدم اتاحة كل المحاضرات اونلاين"]
+    assert disliked["comments"][0]["sentiment"] == "negative"
+    assert disliked["themes"][0]["label"] == "المحاضرات المسجلة والأونلاين"
+    assert (sug["count"], sug["none_count"]) == (3, 1)
+    assert {t["label"] for t in sug["themes"]} == {"البرامج والأدوات", "الامتحانات والتقييم"}
+    assert all("answer_id" not in c and "feedback_id" not in c for q in qs.values() for c in q["comments"])
+
+
+def test_empty_survey(client, setup):
+    s = make_survey(client, setup)
+    r = client.get(f"{API}/surveys/{s['id']}/results", headers=setup["h"]).json()
+    assert r["responses"] == 0 and r["overall"] is None and r["response_rate"] == 0.0
+    assert "لا توجد استجابات" in r["executive_summary"]
+    assert client.post(f"{API}/surveys/{s['id']}/report", headers=setup["h"]).status_code == 200  # still builds
+
+
+def test_saving_a_run_stores_stats_and_comment_results(client, filled):
+    sid, h = filled["survey"]["id"], filled["h"]
+    r = client.post(f"{API}/surveys/{sid}/analysis", headers=h)
+    assert r.status_code == 200 and r.json()["run_id"] and r.json()["overall"] == 85.0
+    client.post(f"{API}/surveys/{sid}/analysis", headers=h)   # second run replaces comment results, adds a run
+    with SessionLocal() as db:
+        runs = db.execute(text("SELECT count(*) FROM survey_analysis_runs WHERE survey_id=:i"), {"i": sid}).scalar_one()
+        stats = db.execute(text("SELECT count(*), min(satisfaction_pct), bool_and(meets_target), min(rating_band) FROM survey_question_stats "
+                                "WHERE analysis_run_id=(SELECT max(id) FROM survey_analysis_runs WHERE survey_id=:i)"), {"i": sid}).one()
+        dist = db.execute(text("SELECT distribution FROM survey_question_stats WHERE analysis_run_id=(SELECT max(id) FROM survey_analysis_runs "
+                               "WHERE survey_id=:i) LIMIT 1"), {"i": sid}).scalar_one()
+        comments = db.execute(text("SELECT count(*) FROM feedback WHERE survey_id=:i"), {"i": sid}).scalar_one()
+        sent = db.execute(text("SELECT count(*) FROM sentiment_results sr JOIN feedback f ON f.id=sr.feedback_id WHERE f.survey_id=:i"), {"i": sid}).scalar_one()
+        topics = db.execute(text("SELECT count(*) FROM topic_results t JOIN feedback f ON f.id=t.feedback_id WHERE f.survey_id=:i"), {"i": sid}).scalar_one()
+        model = db.execute(text("SELECT model_name FROM model_versions WHERE id=(SELECT model_version_id FROM survey_analysis_runs WHERE survey_id=:i LIMIT 1)"), {"i": sid}).scalar_one()
+    assert runs == 2 and tuple(stats) == (17, 85, True, "excellent")
+    assert dist["أوافق بشدة"] == 2
+    assert comments == 8 and sent == 8 and topics >= 5     # every comment has exactly one sentiment, even after re-running
+    assert model == "arabic-rule-based"
+
+
+def test_word_report(client, filled):
+    r = client.post(f"{API}/surveys/{filled['survey']['id']}/report", headers=filled["h"])
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    assert "attachment" in r.headers["content-disposition"] and r.headers["x-report-id"]
+    doc = Document(BytesIO(r.content))
+    body = "\n".join(p.text for p in doc.paragraphs)
+    cells = [c.text for t in doc.tables for row in t.rows for c in row.cells]
+    assert "تحليل استبانة مقرر دراسي" in body and "الجزء الأول" in body and "الجزء الثاني" in body
+    assert "Networks" in "".join(cells) and "د. أحمد" in cells and "85" in cells
+    assert [str(i) + "." for i in range(1, 18)] == [c for c in cells if c.endswith(".") and c[:-1].isdigit()][:17]
+    assert "عدم اتاحة كل المحاضرات اونلاين" in body and "100.0%" not in body
+    assert "مسؤول لجنة الاستبيانات" in "".join(cells)
+    with SessionLocal() as db:
+        row = db.execute(text("SELECT report_kind, output_format, status, survey_analysis_run_id IS NOT NULL, content->>'overall' "
+                              "FROM generated_reports WHERE id=:i"), {"i": int(r.headers["x-report-id"])}).one()
+    assert tuple(row) == ("survey_analysis", "docx", "draft", True, "85.0")
+
+
+def test_permissions(client, make_user, filled):
+    sid = filled["survey"]["id"]
+    student = auth(client, make_user("student"))
+    assert client.get(f"{API}/surveys/{sid}/results", headers=student).status_code == 403
+    assert client.get(f"{API}/surveys/{sid}/results").status_code == 401
+    dean = auth(client, make_user("dean", faculty_id=_faculty_id(filled)))      # can view, cannot generate
+    assert client.get(f"{API}/surveys/{sid}/results", headers=dean).status_code == 200
+    assert client.post(f"{API}/surveys/{sid}/analysis", headers=dean).status_code == 403
+    assert client.post(f"{API}/surveys/{sid}/report", headers=dean).status_code == 403
+    officer = auth(client, make_user("quality_officer", faculty_id=_faculty_id(filled)))
+    assert client.post(f"{API}/surveys/{sid}/report", headers=officer).status_code == 200
+    assert client.get(f"{API}/surveys/99999999/results", headers=filled["h"]).status_code == 404
