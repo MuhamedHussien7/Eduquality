@@ -37,11 +37,11 @@ def _audit(db: Session, user, action: str, entity: str, entity_id: int, details:
 
 
 def make_crud_router(*, prefix, tag, model, entity, create_schema, update_schema, out_schema,
-                     filters=(), children=(), pre_save=None):
+                     filters=(), children=(), pre_save=None, writer_permission="org.manage"):
     """children: [(ChildModel, "fk_column_name"), ...] that block deletion.
     pre_save(db, obj): optional hook run before the row is written."""
     router = APIRouter(prefix=prefix, tags=[tag])
-    writer = require_permission("org.manage")
+    writer = require_permission(writer_permission)
 
     @router.get("", response_model=list[out_schema])
     def list_items(request: Request, db: Session = Depends(get_db), _=Depends(get_current_user)):

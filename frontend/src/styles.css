@@ -259,3 +259,28 @@ details summary { cursor: pointer; margin-top: 14px; color: var(--accent); }
 .tag { font-size: 0.78rem; border-radius: 999px; padding: 0 10px; height: fit-content; white-space: nowrap; border: 1px solid var(--line); color: var(--muted); }
 .tag--positive { border-color: var(--accent); color: var(--accent); }
 .tag--negative { border-color: var(--warn); color: var(--warn); }
+
+
+/* ---------- quality standards management ---------- */
+.quality-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin: 16px 0; }
+.quality-panel__head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.quality-panel__head h2 { margin: 0; }
+.quality-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.quality-card { border: 1px solid var(--line); border-radius: 9px; padding: 12px; display: flex; align-items: center; gap: 8px; }
+.quality-card--active, .quality-row--active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+.quality-card__select, .quality-row__select { flex: 1; min-width: 0; text-align: right; display: flex; flex-direction: column; gap: 3px; background: transparent; border: 0; color: var(--ink); font: inherit; cursor: pointer; }
+.quality-card__select small, .quality-row__select small, .quality-kpi small { color: var(--muted); font-size: .82rem; }
+.quality-list { display: flex; flex-direction: column; gap: 8px; }
+.quality-row { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.quality-row__select { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 10px; }
+.quality-kpi { display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+.quality-kpi p { margin: 2px 0; color: var(--muted); font-size: .9rem; }
+@media (max-width: 650px) { .quality-row, .quality-kpi { align-items: flex-start; flex-direction: column; } }
+
+
+/* ---------- quality criteria spreadsheet import ---------- */
+.table-wrap { overflow-x: auto; max-width: 100%; margin: 10px 0 14px; border: 1px solid var(--line); border-radius: 8px; }
+.table-wrap table { width: 100%; border-collapse: collapse; min-width: 560px; }
+.table-wrap th, .table-wrap td { padding: 9px 11px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; }
+.table-wrap th { background: var(--bg); font-weight: 700; }
+.table-wrap tr:last-child td { border-bottom: 0; }

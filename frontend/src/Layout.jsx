@@ -28,6 +28,7 @@ export default function Layout() {
         <NavLink to="/structure">الهيكل الأكاديمي</NavLink>
         <NavLink to="/calendar">التقويم الدراسي</NavLink>
         {(can("survey.generate") || can("survey.view_results")) && <NavLink to="/surveys">الاستبيانات</NavLink>}
+        {(can("framework.manage") || can("compliance.view")) && <NavLink to="/quality">معايير الجودة</NavLink>}
         {can("data.import") && <NavLink to="/import">استيراد البيانات</NavLink>}
       </nav>
       <Outlet />

@@ -1,0 +1,111 @@
+import uuid
+
+import pytest
+from sqlalchemy import text
+
+from app.core.database import SessionLocal
+from tests.helpers import auth
+
+API = "/api/v1"
+
+
+@pytest.fixture(autouse=True)
+def cleanup_quality():
+    yield
+    with SessionLocal() as db:
+        db.execute(text("DELETE FROM quality_frameworks WHERE name LIKE 'T_QUALITY_%'"))
+        db.execute(text("DELETE FROM audit_logs WHERE entity_type LIKE 'quality_%'"))
+        db.commit()
+
+
+def code():
+    return "T_" + uuid.uuid4().hex[:8]
+
+
+def test_quality_officer_can_manage_framework_tree(client, make_user, university_id):
+    headers = auth(client, make_user("quality_officer"))
+    suffix = code()
+    framework = client.post(f"{API}/quality/frameworks", headers=headers, json={
+        "university_id": university_id, "name": f"T_QUALITY_{suffix}", "version": "1.0"
+    })
+    assert framework.status_code == 201, framework.text
+    framework_id = framework.json()["id"]
+
+    standard = client.post(f"{API}/quality/standards", headers=headers, json={
+        "framework_id": framework_id, "code": suffix, "name": "معيار تجريبي"
+    })
+    assert standard.status_code == 201, standard.text
+    standard_id = standard.json()["id"]
+
+    criterion = client.post(f"{API}/quality/criteria", headers=headers, json={
+        "standard_id": standard_id, "code": suffix, "name": "عنصر تجريبي", "weight": 25
+    })
+    assert criterion.status_code == 201, criterion.text
+    criterion_id = criterion.json()["id"]
+
+    kpi = client.post(f"{API}/quality/kpis", headers=headers, json={
+        "criteria_id": criterion_id, "name": "مؤشر تجريبي", "target_value": 80, "unit": "%"
+    })
+    assert kpi.status_code == 201, kpi.text
+    assert kpi.json()["target_value"] == "80.00"
+
+    assert client.get(f"{API}/quality/standards?framework_id={framework_id}", headers=headers).json()[0]["id"] == standard_id
+    assert client.delete(f"{API}/quality/criteria/{criterion_id}", headers=headers).status_code == 409
+
+
+def test_quality_write_requires_framework_permission(client, make_user, university_id):
+    student_headers = auth(client, make_user("student"))
+    assert client.get(f"{API}/quality/frameworks", headers=student_headers).status_code == 200
+    response = client.post(f"{API}/quality/frameworks", headers=student_headers, json={
+        "university_id": university_id, "name": f"T_QUALITY_{code()}"
+    })
+    assert response.status_code == 403
+
+
+def _criteria_xlsx(rows):
+    from io import BytesIO
+    from openpyxl import Workbook
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.append(["Code", "Name", "Description", "Weight"])
+    for row in rows:
+        sheet.append(row)
+    output = BytesIO()
+    workbook.save(output)
+    return output.getvalue()
+
+
+def test_criteria_bulk_import_preview_then_commit(client, make_user, university_id):
+    headers = auth(client, make_user("quality_officer"))
+    suffix = code()
+    framework = client.post(f"{API}/quality/frameworks", headers=headers, json={
+        "university_id": university_id, "name": f"T_QUALITY_{suffix}"
+    }).json()
+    standard = client.post(f"{API}/quality/standards", headers=headers, json={
+        "framework_id": framework["id"], "code": suffix, "name": "معيار استيراد"
+    }).json()
+    payload = _criteria_xlsx([[f"{suffix}-01", "عنصر أول", "وصف", None],
+                              [f"{suffix}-02", "عنصر ثان", None, 25]])
+
+    preview = client.post(f"{API}/quality/criteria/import-preview", headers=headers,
+                          data={"standard_id": str(standard["id"])},
+                          files={"file": ("criteria.xlsx", payload,
+                                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["can_commit"] is True
+    assert preview.json()["total"] == 2
+    assert preview.json()["rows"][0]["weight"] is None
+
+    committed = client.post(f"{API}/quality/criteria/import-commit", headers=headers,
+                            data={"standard_id": str(standard["id"])},
+                            files={"file": ("criteria.xlsx", payload,
+                                   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert committed.status_code == 200, committed.text
+    assert committed.json()["created"] == 2
+
+    duplicate = client.post(f"{API}/quality/criteria/import-preview", headers=headers,
+                            data={"standard_id": str(standard["id"])},
+                            files={"file": ("criteria.xlsx", payload,
+                                   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert duplicate.json()["can_commit"] is False
+    assert duplicate.json()["errors"]

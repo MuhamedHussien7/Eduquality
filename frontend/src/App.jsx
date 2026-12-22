@@ -10,6 +10,7 @@ import Surveys from "./pages/Surveys.jsx";
 import GenerateSurveys from "./pages/GenerateSurveys.jsx";
 import PublicSurvey from "./pages/PublicSurvey.jsx";
 import Results from "./pages/Results.jsx";
+import QualityStandards from "./pages/QualityStandards.jsx";
 
 function Protected({ children }) {
   const { user, loading } = useAuth();
@@ -33,6 +34,7 @@ export default function App() {
         <Route path="/" element={<Dashboard />} />
         <Route path="/structure" element={<Structure />} />
         <Route path="/calendar" element={<Calendar />} />
+        <Route path="/quality" element={<QualityStandards />} />
         <Route path="/import" element={<Import />} />
         <Route path="/surveys" element={<Surveys />} />
         <Route path="/surveys/new" element={<GenerateSurveys />} />

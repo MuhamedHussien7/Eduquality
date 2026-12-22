@@ -121,3 +121,14 @@ export const org = {
   years: crud("academic-years"),
   semesters: crud("semesters"),
 };
+
+
+export const qualityApi = {
+  frameworks: crud("quality/frameworks"),
+  standards: crud("quality/standards"),
+  criteria: crud("quality/criteria"),
+  kpis: crud("quality/kpis"),
+  criteriaImportTemplate: (standardId) => downloadFile(`/api/v1/quality/criteria/import-template?standard_id=${standardId}`, "criteria_import_template.xlsx"),
+  criteriaImportPreview: (standardId, file) => upload("/api/v1/quality/criteria/import-preview", file, { standard_id: standardId }),
+  criteriaImportCommit: (standardId, file) => upload("/api/v1/quality/criteria/import-commit", file, { standard_id: standardId }),
+};
