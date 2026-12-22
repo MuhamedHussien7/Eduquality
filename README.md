@@ -74,6 +74,7 @@ docker compose exec api python -m app.scripts.create_admin --email you@example.c
 - **نسبة الرضا** = متوسط الدرجة ÷ 5. أقل من 70% عدم رضا، 70 إلى 80 راضي، 80 فأكثر جودة عالية (الحدود في `survey_templates.satisfaction_thresholds`). الحساب من أعداد الإجابات الفعلية، وليس من النسب المقرّبة.
 - **تحليل التعليقات** (`app/services/nlp_ar.py`): قواعد لغوية بسيطة (قاموس مشاعر مع النفي + كلمات مفتاحية للمحاور)، محفوظ كنموذج `arabic-rule-based 1.0`. هو baseline شفاف وليس نموذج تعلم آلي، ويمكن استبداله لاحقًا دون تغيير الداتا بيز أو التقارير.
 - كل تقرير يحفظ تحليلًا في `survey_analysis_runs` و`survey_question_stats` وصفًا في `generated_reports` (حالة `draft`).
+- **شكل التقرير نسخة من ملف الكلية النهائي** (`Final_Sample.docx`): صفحتان (الأسئلة 1-12 ثم باقي الجدول والجزء الثاني)، هوامش وعروض بالـ twips، إطار صفحة مزدوج، والأحجام والألوان كما في العيّنة. مواصفاته محمية باختبار `test_report_layout_matches_the_faculty_template`. لو زادت التعليقات يكمل التقرير لصفحات إضافية.
 - أسماء أعضاء التدريس تُؤخذ من الجدول الدراسي الذي ولّدنا منه الاستبيان. رأس التقرير في `app/services/report_docx.py`.
 - صلاحيات: العرض لـ `survey.view_results`، والتحليل `survey.analyze`، والتقرير `report.generate` (مسؤول الجودة ومدير النظام).
 

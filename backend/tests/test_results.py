@@ -149,3 +149,98 @@ def test_permissions(client, make_user, filled):
     officer = auth(client, make_user("quality_officer", faculty_id=_faculty_id(filled)))
     assert client.post(f"{API}/surveys/{sid}/report", headers=officer).status_code == 200
     assert client.get(f"{API}/surveys/99999999/results", headers=filled["h"]).status_code == 404
+
+
+def test_one_answer_box_with_several_comments(client, setup):
+    s = make_survey(client, setup)
+    respond(client, s["public_token"], 0, {
+        "liked": "1-الشرح ممتاز والدكتور متعاون\n2-التطبيق العملي مفيد",
+        "disliked": "1- لا شئ 2- لا يوجد 3- المنهج كبير",
+        "suggestion": "- تسهيل الامتحانات\n- لا شئ"})
+    qs = {q["kind"]: q for q in client.get(f"{API}/surveys/{s['id']}/results", headers=setup["h"]).json()["open_questions"]}
+    assert (qs["liked"]["count"], qs["liked"]["items"]) == (1, 2)            # one student, two comments
+    assert [c["text"] for c in qs["liked"]["comments"]] == ["الشرح ممتاز والدكتور متعاون", "التطبيق العملي مفيد"]
+    assert (qs["disliked"]["items"], qs["disliked"]["none_count"]) == (3, 2)
+    assert [c["text"] for c in qs["disliked"]["comments"]] == ["المنهج كبير"]
+    assert (qs["suggestion"]["items"], qs["suggestion"]["none_count"]) == (2, 1)
+    client.post(f"{API}/surveys/{s['id']}/analysis", headers=setup["h"])
+    with SessionLocal() as db:   # still exactly one sentiment per stored answer
+        n = db.execute(text("SELECT count(*) FROM feedback f JOIN sentiment_results r ON r.feedback_id=f.id WHERE f.survey_id=:i"), {"i": s["id"]}).scalar_one()
+    assert n == 3
+    doc = Document(BytesIO(client.post(f"{API}/surveys/{s['id']}/report", headers=setup["h"]).content))
+    paras = [p.text for p in doc.paragraphs]
+    assert "الشرح ممتاز والدكتور متعاون" in paras and "التطبيق العملي مفيد" in paras   # separate bullets
+
+
+def _widths(table):
+    from docx.oxml.ns import qn
+    return [int(g.get(qn("w:w"))) for g in table._tbl.tblGrid.findall(qn("w:gridCol"))]
+
+
+def test_report_layout_matches_the_faculty_template(client, filled):
+    """The numbers below are the specification of the faculty's final sample (twips, half-points)."""
+    from docx.oxml.ns import qn
+    doc = Document(BytesIO(client.post(f"{API}/surveys/{filled['survey']['id']}/report", headers=filled["h"]).content))
+    sec = doc.sections[0]
+    # page setup
+    assert [int(x.twips) for x in (sec.top_margin, sec.bottom_margin, sec.left_margin, sec.right_margin,
+                                   sec.header_distance, sec.footer_distance)] == [450, 620, 900, 900, 360, 330]
+    assert (int(sec.page_width.twips), int(sec.page_height.twips)) == (12240, 15840)
+    pg = sec._sectPr.find(qn("w:pgBorders"))
+    assert (pg.get(qn("w:offsetFrom")), pg.get(qn("w:display")), pg.get(qn("w:zOrder"))) == ("page", "allPages", "front")
+    assert [(e.tag.split("}")[1], e.get(qn("w:val")), e.get(qn("w:sz")), e.get(qn("w:space"))) for e in pg] == [
+        ("top", "thinThickSmallGap", "24", "14"), ("left", "thinThickSmallGap", "24", "14"),
+        ("bottom", "thickThinSmallGap", "24", "14"), ("right", "thickThinSmallGap", "24", "14")]
+    # tables: header, info, questions p.1, questions p.2, signatures - all 10440 wide
+    assert len(doc.tables) == 5
+    widths = [_widths(t) for t in doc.tables]
+    assert widths[0] == [4127, 2186, 4127] and widths[1] == [4039, 1761, 2175, 2465]
+    assert widths[2] == [580, 5223, 673, 673, 673, 673, 673, 1272]
+    assert widths[3] == [714, 3390, 1004, 1004, 1004, 1004, 1004, 1316] and widths[4] == [4462, 1516, 4462]
+    assert all(sum(w) in (10440,) for w in widths)
+    header_text = " ".join(c.text for r in doc.tables[0].rows for c in r.cells)
+    assert "Beni-Suef University" in header_text and "وحدة ضمان الجودة" in header_text   # header block on page 1
+    # page 1 holds questions 1-12, page 2 starts with the 'أساليب التقييم' section
+    nums = lambda t: [c.text for r in t.rows for c in r.cells if c.text.endswith(".") and c.text[:-1].isdigit()]
+    assert nums(doc.tables[2])[0] == "1." and nums(doc.tables[2])[-1] == "12." and nums(doc.tables[3])[0] == "13."
+    assert "أساليب التقييم" in doc.tables[3].rows[2].cells[0].text and "تقييم أهداف" in doc.tables[2].rows[2].cells[0].text
+    for ti in (2, 3):   # the two header rows are repeated at the top of both tables
+        assert "الاستجابة (%)" in doc.tables[ti].rows[0].cells[2].text and "أوافق بشدة" in doc.tables[ti].rows[1].cells[2].text
+    # fonts / colors: (table, expected half-point sizes for header, section row, body)
+    def first_run(cell):
+        return cell.paragraphs[0].runs[0]
+    for ti, (head, section, body) in ((2, (16, 24, 20)), (3, (21, 26, 23))):
+        t = doc.tables[ti]
+        assert int(first_run(t.rows[1].cells[2]).font.size.pt * 2) == head
+        sec_run = first_run(t.rows[2].cells[0])
+        assert (int(sec_run.font.size.pt * 2), str(sec_run.font.color.rgb), sec_run.font.bold) == (section, "C00000", True)
+        q_row = t.rows[3].cells
+        assert int(first_run(q_row[1]).font.size.pt * 2) == body and str(first_run(q_row[-1]).font.color.rgb) == "0070C0"
+        assert 'w:fill="FFFF00"' in t.rows[2].cells[0]._tc.xml
+    heights = [r._tr.xpath("./w:trPr/w:trHeight/@w:val") for r in doc.tables[2].rows]
+    assert heights[2] == [] and heights[3] == ["530"]               # yellow rows keep natural height, question rows >= 530
+    assert all(r._tr.xpath("./w:trPr/w:trHeight") == [] for r in doc.tables[3].rows)
+    # headings, colors, the 1pt page-break paragraph
+    paras = {p.text: p for p in doc.paragraphs}
+    for title in ("الجزء الأول: (أسئلة محددة الإجابات)", "الجزء الثاني: (أسئلة مفتوحة)"):
+        run = paras[title].runs[0]
+        assert (str(run.font.color.rgb), run.font.bold, run.font.underline, run.font.size.pt) == ("0070C0", True, True, 12)
+    title_run = paras["تحليل استبانة مقرر دراسي"].runs[0]
+    assert (title_run.font.size.pt, str(title_run.font.color.rgb)) == (22, "0070C0")
+    q = next(p for t, p in paras.items() if t.startswith("ما الذي أعجبك"))
+    assert (str(q.runs[0].font.color.rgb), q.runs[0].font.size.pt, q.runs[0].font.bold) == ("C00000", 12, True)
+    assert str(q.runs[1].font.color.rgb) == "595959"
+    end = paras["-------- نهاية التحليل -----------"].runs[0]
+    assert end.font.color.rgb is None                                # the end marker is black in the sample
+    breaks = [p for p in doc.paragraphs if p._p.xpath("./w:pPr/w:pageBreakBefore")]
+    assert len(breaks) == 1 and breaks[0].runs[0].font.size.pt == 1
+    # numbers, notes, footer
+    body = "\n".join(p.text for p in doc.paragraphs)
+    assert "(الفصل الثاني العام الأكاديمي" in body and "الفصل الدراسي الفصل" not in body
+    assert "".join(p.text for p in sec.footer.paragraphs).startswith("صفحة ")
+    # XML hygiene: inside every run, color must come before sz and rtl (otherwise some programs drop the color)
+    for rpr in doc.element.iter(qn("w:rPr")):
+        names = [c.tag.split("}")[1] for c in rpr]
+        for a, b in (("color", "sz"), ("sz", "szCs"), ("szCs", "u"), ("u", "rtl")):
+            if a in names and b in names:
+                assert names.index(a) < names.index(b), names

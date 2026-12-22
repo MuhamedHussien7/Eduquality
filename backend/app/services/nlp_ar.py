@@ -143,3 +143,24 @@ def summarize_themes(comments: list[dict]) -> list[dict]:
     return [{"label": label, "count": n, "positive": mix[label]["positive"],
              "negative": mix[label]["negative"], "neutral": mix[label]["neutral"]}
             for label, n in counts.most_common(6)]
+
+
+_LEAD_NUM = re.compile(r"^\s*(?:(?:\d{1,2}|[\u0661-\u0669]{1,2})\s*[-\u2013\u2014.)\]]+|[-\u2022*\u25CF]+)\s*")
+_INLINE_NUM = re.compile(r"(?:^|\s)(\d{1,2})\s*[-\u2013\u2014.)]\s*(?=\S)")
+
+
+def split_items(text: str) -> list[str]:
+    """One answer box often holds several comments ("1- ... 2- ... 3- ...", or one per line)."""
+    text = text.strip()
+    lines = [l.strip() for l in re.split(r"[\r\n]+", text) if l.strip()]
+    if len(lines) > 1:
+        items = [_LEAD_NUM.sub("", l).strip() for l in lines]
+    else:
+        marks = list(_INLINE_NUM.finditer(text))
+        numbers = [int(m.group(1)) for m in marks]
+        if len(marks) >= 2 and numbers == list(range(1, len(marks) + 1)):   # 1,2,3... only: "من 2 - 3" is not a list
+            cuts = [m.start() for m in marks] + [len(text)]
+            items = [_LEAD_NUM.sub("", text[a:b]).strip() for a, b in zip(cuts, cuts[1:])]
+        else:
+            items = [_LEAD_NUM.sub("", text).strip()]
+    return [i for i in items if i]

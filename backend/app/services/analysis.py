@@ -1,6 +1,7 @@
 """Survey results: per-question statistics, section averages, comment analysis, and saved analysis runs."""
 import datetime as dt
 import math
+from collections import Counter
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
@@ -120,19 +121,21 @@ def compute_results(db: Session, survey) -> dict:
         if q.question_type != "text":
             continue
         kind = nlp_ar.question_kind(q.question_text)
-        comments = []
+        comments, answered = [], set()
         for aid, text in db.execute(select(SurveyAnswers.id, SurveyAnswers.answer_text).where(
                 SurveyAnswers.question_id == q.id, SurveyAnswers.answer_text.is_not(None)).order_by(SurveyAnswers.id)):
-            text = text.strip()
-            if not text:
+            items = nlp_ar.split_items(text)
+            if not items:
                 continue
-            label, conf = nlp_ar.sentiment(text, kind)
-            comments.append({"answer_id": aid, "feedback_id": feedback_by_answer.get(aid), "text": text,
-                             "sentiment": label, "confidence": conf, "is_none": nlp_ar.is_none_comment(text),
-                             "topics": [{"label": t, "confidence": c} for t, c in nlp_ar.topics(text)]})
+            answered.add(aid)
+            for item in items:          # one answer box can hold several comments
+                label, conf = nlp_ar.sentiment(item, kind)
+                comments.append({"answer_id": aid, "feedback_id": feedback_by_answer.get(aid), "text": item,
+                                 "sentiment": label, "confidence": conf, "is_none": nlp_ar.is_none_comment(item),
+                                 "topics": [{"label": t, "confidence": c} for t, c in nlp_ar.topics(item)]})
         real = [c for c in comments if not c["is_none"]]
-        open_questions.append({"id": q.id, "text": q.question_text, "kind": kind, "count": len(comments),
-                               "none_count": len(comments) - len(real), "themes": nlp_ar.summarize_themes(comments),
+        open_questions.append({"id": q.id, "text": q.question_text, "kind": kind, "count": len(answered),
+                               "none_count": len(comments) - len(real), "items": len(comments), "themes": nlp_ar.summarize_themes(comments),
                                "comments": real[:MAX_COMMENTS_SHOWN], "more": max(0, len(real) - MAX_COMMENTS_SHOWN),
                                "all_comments": comments})
 
@@ -185,6 +188,21 @@ def _model_version(db: Session) -> ModelVersions:
     return mv
 
 
+def _aggregate(items: list[dict]):
+    """One answer box may hold several comments: majority sentiment (ties -> most confident), union of topics."""
+    real = [c for c in items if not c["is_none"]]
+    if not real:
+        return "neutral", 0.9, []
+    votes = Counter(c["sentiment"] for c in real)
+    best = max(votes.values())
+    label = next(c["sentiment"] for c in sorted(real, key=lambda c: -c["confidence"]) if votes[c["sentiment"]] == best)
+    topics = {}
+    for c in real:
+        for t in c["topics"]:
+            topics[t["label"]] = max(topics.get(t["label"], 0), t["confidence"])
+    return label, max(c["confidence"] for c in real if c["sentiment"] == label), list(topics.items())
+
+
 def save_run(db: Session, survey, result: dict, user_id: int | None) -> SurveyAnalysisRuns:
     """Stores the numbers behind a report (so it can be reproduced) and the per-comment NLP results."""
     mv = _model_version(db)
@@ -213,14 +231,16 @@ def save_run(db: Session, survey, result: dict, user_id: int | None) -> SurveyAn
                                                   SentimentResults.model_version_id == mv.id))
         db.execute(delete(TopicResults).where(TopicResults.feedback_id.in_(feedback_ids),
                                               TopicResults.model_version_id == mv.id))
+    by_feedback = {}
     for c in comments:
-        if not c["feedback_id"]:
-            continue
-        db.add(SentimentResults(feedback_id=c["feedback_id"], model_version_id=mv.id,
-                                sentiment_label=c["sentiment"], confidence=c["confidence"], analyzed_at=now))
-        for t in c["topics"]:
-            db.add(TopicResults(feedback_id=c["feedback_id"], model_version_id=mv.id,
-                                topic_label=t["label"], confidence=t["confidence"], analyzed_at=now))
+        if c["feedback_id"]:
+            by_feedback.setdefault(c["feedback_id"], []).append(c)
+    for fid, items in by_feedback.items():
+        label, conf, topics = _aggregate(items)
+        db.add(SentimentResults(feedback_id=fid, model_version_id=mv.id, sentiment_label=label,
+                                confidence=conf, analyzed_at=now))
+        for t, tc in topics:
+            db.add(TopicResults(feedback_id=fid, model_version_id=mv.id, topic_label=t, confidence=tc, analyzed_at=now))
     db.commit()
     return run
 
