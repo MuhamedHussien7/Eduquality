@@ -212,7 +212,7 @@ export default function QualityStandards() {
       {selected.criterion && <section className="quality-panel">
         <div className="quality-panel__head"><h2>4. مؤشرات الأداء (KPIs)</h2><span className="chip">{visibleKpis.length} مؤشر</span><ItemActions editable={editable} addLabel="إضافة مؤشر" onAdd={() => open("kpi", null, Number(selected.criterion))} /></div>
         {editable && <>
-        <div className="quality-panel__head"><h2>استيراد مؤشرات الأداء من Excel</h2></div>
+        <h3>استيراد مؤشرات الأداء من Excel</h3>
         <p>حمّل القالب الخاص بالمعيار المحدد. استخدم كود العنصر من ورقة Criteria Reference، ويمكن إضافة أكثر من مؤشر للعنصر نفسه. المعاينة لا تحفظ أي بيانات.</p>
         <div className="actions" style={{ flexWrap: "wrap", alignItems: "center" }}>
           <button className="btn btn--ghost" type="button" onClick={() => qualityApi.kpiImportTemplate(Number(selected.standard))}>تحميل قالب مؤشرات الأداء</button>
