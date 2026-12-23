@@ -1,3 +1,4 @@
+
 const BASE = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 const TOKEN_KEY = "eduquality_token";
 
@@ -57,7 +58,10 @@ async function upload(path, file, fields = {}) {
 }
 
 async function downloadFile(path, filename, method = "GET") {
-  const res = await fetch(`${BASE}${path}`, { method, headers: { Authorization: `Bearer ${tokenStore.get()}` } });
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${tokenStore.get()}` },
+  });
   if (res.status === 401) onUnauthorized();
   if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => ({}))).detail);
   const url = URL.createObjectURL(await res.blob());
@@ -101,8 +105,21 @@ export const publicApi = {
 export const api = {
   health: () => request("/api/health", { auth: false }),
   universities: () => request("/api/v1/universities", { auth: false }),
+
   login: (email, password) =>
-    request("/api/v1/auth/login", { method: "POST", body: { email, password }, auth: false }),
+    request("/api/v1/auth/login", {
+      method: "POST",
+      body: { email, password },
+      auth: false,
+    }),
+
+  googleExchange: (code) =>
+    request("/api/v1/auth/google/exchange", {
+      method: "POST",
+      body: { code },
+      auth: false,
+    }),
+
   me: () => request("/api/v1/auth/me"),
 };
 
@@ -122,16 +139,21 @@ export const org = {
   semesters: crud("semesters"),
 };
 
-
 export const qualityApi = {
   frameworks: crud("quality/frameworks"),
   standards: crud("quality/standards"),
   criteria: crud("quality/criteria"),
   kpis: crud("quality/kpis"),
-  criteriaImportTemplate: (standardId) => downloadFile(`/api/v1/quality/criteria/import-template?standard_id=${standardId}`, "criteria_import_template.xlsx"),
-  criteriaImportPreview: (standardId, file) => upload("/api/v1/quality/criteria/import-preview", file, { standard_id: standardId }),
-  criteriaImportCommit: (standardId, file) => upload("/api/v1/quality/criteria/import-commit", file, { standard_id: standardId }),
-  kpiImportTemplate: (standardId) => downloadFile(`/api/v1/quality/kpis/import-template?standard_id=${standardId}`, "kpi_import_template.xlsx"),
-  kpiImportPreview: (standardId, file) => upload("/api/v1/quality/kpis/import-preview", file, { standard_id: standardId }),
-  kpiImportCommit: (standardId, file) => upload("/api/v1/quality/kpis/import-commit", file, { standard_id: standardId }),
+  criteriaImportTemplate: (standardId) =>
+    downloadFile(`/api/v1/quality/criteria/import-template?standard_id=${standardId}`, "criteria_import_template.xlsx"),
+  criteriaImportPreview: (standardId, file) =>
+    upload("/api/v1/quality/criteria/import-preview", file, { standard_id: standardId }),
+  criteriaImportCommit: (standardId, file) =>
+    upload("/api/v1/quality/criteria/import-commit", file, { standard_id: standardId }),
+  kpiImportTemplate: (standardId) =>
+    downloadFile(`/api/v1/quality/kpis/import-template?standard_id=${standardId}`, "kpi_import_template.xlsx"),
+  kpiImportPreview: (standardId, file) =>
+    upload("/api/v1/quality/kpis/import-preview", file, { standard_id: standardId }),
+  kpiImportCommit: (standardId, file) =>
+    upload("/api/v1/quality/kpis/import-commit", file, { standard_id: standardId }),
 };

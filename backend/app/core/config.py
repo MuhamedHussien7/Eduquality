@@ -1,3 +1,4 @@
+
 from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -15,6 +16,10 @@ class Settings(BaseSettings):
     secret_key: str = "dev-only-change-me"
     access_token_expire_minutes: int = 480
     cors_origins: str = "http://localhost:5173"
+
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_redirect_uri: str = "http://localhost:8000/api/v1/auth/google/callback"
 
     @property
     def database_url(self) -> str:

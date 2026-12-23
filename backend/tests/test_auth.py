@@ -5,6 +5,11 @@ from sqlalchemy import delete
 from app.core.database import SessionLocal
 from app.models import Users
 from tests.helpers import PASSWORD, auth, login
+from sqlalchemy import select
+import app.api.v1.auth as auth_module
+from app.models import GoogleLoginCode
+from app.services.google_login_codes import create_google_login_code
+from datetime import datetime, timedelta, timezone
 
 def test_login_success_and_me(client, make_user):
     email = make_user("super_admin")
@@ -67,3 +72,141 @@ def test_short_password_rejected(client, make_user, university_id):
     body = {"email": "x@eduquality-test.com", "password": "short", "first_name": "A", "last_name": "B",
             "role_code": "student", "university_id": university_id}
     assert client.post("/api/v1/users", json=body, headers=auth(client, admin)).status_code == 422
+
+
+def test_google_login_rejects_unregistered_user(client, monkeypatch):
+    email = f"unknown_{uuid.uuid4().hex[:8]}@eduquality-test.com"
+
+    async def fake_authorize_access_token(request):
+        return {
+            "userinfo": {
+                "email": email,
+                "email_verified": True,
+                "sub": "google-test-sub",
+            }
+        }
+
+    monkeypatch.setattr(
+        auth_module.oauth.google,
+        "authorize_access_token",
+        fake_authorize_access_token,
+    )
+
+    response = client.get(
+        "/api/v1/auth/google/callback",
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 302
+    assert "error=account_not_found" in response.headers["location"]
+
+    with SessionLocal() as db:
+        user = db.query(Users).filter(Users.email == email).first()
+        assert user is None
+
+def test_google_login_rejects_unverified_email(client, monkeypatch):
+    email = f"unverified_{uuid.uuid4().hex[:8]}@eduquality-test.com"
+
+    async def fake_authorize_access_token(request):
+        return {
+            "userinfo": {
+                "email": email,
+                "email_verified": False,
+                "sub": "google-unverified-sub",
+            }
+        }
+
+    monkeypatch.setattr(
+        auth_module.oauth.google,
+        "authorize_access_token",
+        fake_authorize_access_token,
+    )
+
+    response = client.get(
+        "/api/v1/auth/google/callback",
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 302
+    assert "error=google_account_not_verified" in response.headers["location"]
+
+    with SessionLocal() as db:
+        user = db.query(Users).filter(Users.email == email).first()
+        assert user is None
+
+def test_google_login_rejects_inactive_user(client, make_user, monkeypatch):
+    email = make_user("student")
+
+    with SessionLocal() as db:
+        user = db.query(Users).filter(Users.email == email).first()
+        user.is_active = False
+        db.commit()
+
+    async def fake_authorize_access_token(request):
+        return {
+            "userinfo": {
+                "email": email,
+                "email_verified": True,
+                "sub": "google-inactive-sub",
+            }
+        }
+
+    monkeypatch.setattr(
+        auth_module.oauth.google,
+        "authorize_access_token",
+        fake_authorize_access_token,
+    )
+
+    response = client.get(
+        "/api/v1/auth/google/callback",
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 302
+    assert "error=account_not_found" in response.headers["location"]
+
+def test_google_login_rejects_expired_code(client, make_user):
+    email = make_user("student")
+
+    with SessionLocal() as db:
+        user = db.query(Users).filter(Users.email == email).first()
+        code = create_google_login_code(db, user.id)
+
+        login_code = (
+            db.query(GoogleLoginCode)
+            .filter(GoogleLoginCode.user_id == user.id)
+            .first()
+        )
+        login_code.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        db.commit()
+
+    response = client.post(
+        "/api/v1/auth/google/exchange",
+        json={"code": code},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "invalid_or_expired_google_code"
+
+def test_google_login_code_can_only_be_used_once(client, make_user):
+    email = make_user("student")
+
+    with SessionLocal() as db:
+        user = db.query(Users).filter(Users.email == email).first()
+        code = create_google_login_code(db, user.id)
+
+    first_response = client.post(
+        "/api/v1/auth/google/exchange",
+        json={"code": code},
+    )
+
+    assert first_response.status_code == 200
+    assert "access_token" in first_response.json()
+
+    second_response = client.post(
+        "/api/v1/auth/google/exchange",
+        json={"code": code},
+    )
+
+    assert second_response.status_code == 401
+    assert second_response.json()["detail"] == "invalid_or_expired_google_code"

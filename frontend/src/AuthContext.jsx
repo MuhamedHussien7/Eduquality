@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+
 import { api, setUnauthorizedHandler, tokenStore } from "./api.js";
 
 const AuthContext = createContext(null);
@@ -14,7 +22,9 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     setUnauthorizedHandler(logout);
+
     if (!tokenStore.get()) return;
+
     api
       .me()
       .then(setUser)
@@ -24,6 +34,14 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(async (email, password) => {
     const { access_token } = await api.login(email, password);
+
+    tokenStore.set(access_token);
+    setUser(await api.me());
+  }, []);
+
+  const loginWithGoogle = useCallback(async (code) => {
+    const { access_token } = await api.googleExchange(code);
+
     tokenStore.set(access_token);
     setUser(await api.me());
   }, []);
@@ -33,12 +51,18 @@ export function AuthProvider({ children }) {
       user,
       loading,
       login,
+      loginWithGoogle,
       logout,
       can: (permission) => user?.permissions.includes(permission) ?? false,
     }),
-    [user, loading, login, logout]
+    [user, loading, login, loginWithGoogle, logout]
   );
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+    </AuthContext.Provider>
+  );
 }
 
 export const useAuth = () => useContext(AuthContext);

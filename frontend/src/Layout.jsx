@@ -74,7 +74,42 @@ export default function Layout() {
   return (
     <div className="page">
       <header className="top">
-        <span className="brand">EduQuality AI</span>
+        <div className="brand-lockup">
+  <span className="brand-mark" aria-hidden="true">
+
+<svg viewBox="0 0 48 48" fill="none">
+  <path
+    d="M4 16 24 7 44 16 24 25 4 16Z"
+    stroke="currentColor"
+    strokeWidth="2.8"
+    strokeLinejoin="round"
+  />
+  <path
+    d="M11 20.5V29C17 35 31 35 37 29V20.5"
+    stroke="currentColor"
+    strokeWidth="2.8"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  />
+  <path
+    d="M44 16V26"
+    stroke="currentColor"
+    strokeWidth="2.5"
+    strokeLinecap="round"
+  />
+  <circle cx="44" cy="28" r="2" fill="#35d6bd" />
+  <circle cx="34" cy="34" r="10" fill="#35d6bd" />
+  <path
+    d="m29.5 34 3 3 6-7"
+    stroke="#ffffff"
+    strokeWidth="2.6"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  />
+</svg>
+  </span>
+  <span className="brand">EduQuality AI</span>
+</div>
         <span className="brand-sub">منصة إدارة جودة التعليم</span>
         <span className="top__spacer" />
         <span className="top__user">{fullName}</span>

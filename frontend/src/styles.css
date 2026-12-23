@@ -1023,3 +1023,1175 @@ body {
   .login__float-card--top { right: 2px; }
   .login__float-card--bottom { left: 2px; }
 }
+
+/* ---------- EduQuality AI Dashboard Glassmorphism Hero ---------- */
+
+.dashboard .dash-hero {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 290px;
+  padding: 36px 44px;
+  overflow: hidden;
+  direction: rtl;
+  color: #ffffff;
+
+  border: 1px solid rgba(175, 210, 255, 0.32);
+  border-radius: 22px;
+
+  background-color: #10264a;
+  background-image:
+    linear-gradient(
+      90deg,
+      rgba(8, 24, 53, 0.08) 0%,
+      rgba(8, 24, 53, 0.12) 42%,
+      rgba(8, 24, 53, 0.82) 100%
+    ),
+    url("/dashboard-hero.png");
+
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: cover;
+
+  box-shadow:
+    0 18px 45px rgba(16, 35, 75, 0.20),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.dashboard .dash-hero__content {
+  position: relative;
+  z-index: 2;
+  width: min(62%, 680px);
+  max-width: 680px;
+  text-align: right;
+}
+
+.dashboard .dash-hero .dash-eyebrow {
+  color: #b9d4ff;
+}
+
+.dashboard .dash-hero h1 {
+  color: #ffffff;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.28);
+}
+
+.dashboard .dash-hero p {
+  color: #e0eaff;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.25);
+}
+
+.dashboard .dash-hero__visual {
+  display: none;
+}
+
+.dashboard .dash-roles .chip {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+@media (max-width: 900px) {
+  .dashboard .dash-hero {
+    min-height: 260px;
+    padding: 28px;
+    background-position: center;
+  }
+
+  .dashboard .dash-hero__content {
+    width: 75%;
+  }
+}
+
+@media (max-width: 650px) {
+  .dashboard .dash-hero {
+    min-height: 250px;
+    padding: 23px 20px;
+    background-position: center;
+  }
+
+  .dashboard .dash-hero__content {
+    width: 100%;
+  }
+}
+
+/* ---------- EduQuality AI Premium KPI Cards ---------- */
+
+.dashboard .dash-metric {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(215, 225, 243, 0.9);
+  border-radius: 18px;
+  background: linear-gradient(145deg, #ffffff 0%, #f9fbff 100%);
+  box-shadow:
+    0 5px 18px rgba(25, 48, 91, 0.045),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease,
+    border-color 0.25s ease;
+}
+
+.dashboard .dash-metric::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #2457d6, #52a6ed);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.dashboard .dash-metric:hover {
+  transform: translateY(-5px);
+  border-color: rgba(74, 121, 220, 0.38);
+  box-shadow:
+    0 14px 30px rgba(25, 57, 115, 0.11),
+    0 3px 8px rgba(25, 57, 115, 0.04);
+}
+
+.dashboard .dash-metric:hover::before {
+  opacity: 1;
+}
+
+.dashboard .dash-metric__icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  font-size: 1.25rem;
+  transition: transform 0.25s ease;
+}
+
+.dashboard .dash-metric:hover .dash-metric__icon {
+  transform: scale(1.08);
+}
+
+.dashboard .dash-metric__value {
+  margin-top: 16px;
+  font-size: 2rem;
+  font-weight: 850;
+  letter-spacing: -0.035em;
+  color: #172b50;
+}
+
+.dashboard .dash-metric__label {
+  margin-top: 5px;
+  font-weight: 500;
+  color: #77849a;
+}
+
+.dashboard .dash-metric__hint {
+  font-weight: 600;
+  color: #8998b0;
+}
+
+/* Metric color variations */
+
+.dashboard .metric-blue .dash-metric__icon {
+  color: #2457d6;
+  background: linear-gradient(145deg, #edf3ff, #dfeaff);
+}
+
+.dashboard .metric-teal .dash-metric__icon {
+  color: #0d9488;
+  background: linear-gradient(145deg, #e8faf6, #d5f3ed);
+}
+
+.dashboard .metric-violet .dash-metric__icon {
+  color: #7856c7;
+  background: linear-gradient(145deg, #f3efff, #e8e0ff);
+}
+
+/* Respect reduced-motion preferences */
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard .dash-metric,
+  .dashboard .dash-metric::before,
+  .dashboard .dash-metric__icon {
+    transition: none;
+  }
+
+  .dashboard .dash-metric:hover {
+    transform: none;
+  }
+}
+
+
+/* ---------- EduQuality AI Premium Dashboard Panels ---------- */
+
+.dashboard .dash-panel {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #e1e8f4;
+  border-radius: 19px;
+  background: linear-gradient(145deg, #ffffff 0%, #f9fbff 100%);
+  box-shadow:
+    0 6px 20px rgba(25, 48, 91, 0.045),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.dashboard .dash-panel:hover {
+  border-color: rgba(74, 121, 220, 0.28);
+  box-shadow: 0 12px 28px rgba(25, 57, 115, 0.075);
+}
+
+.dashboard .dash-panel__head {
+  margin-bottom: 18px;
+}
+
+.dashboard .dash-panel__head h2 {
+  color: #172b50;
+  font-weight: 800;
+}
+
+.dashboard .dash-panel__head .dash-eyebrow {
+  color: #7891bd;
+  letter-spacing: 0.1em;
+}
+
+/* Quick Access */
+
+.dashboard .dash-shortcuts {
+  gap: 12px;
+}
+
+.dashboard .dash-shortcut {
+  position: relative;
+  min-height: 74px;
+  padding: 14px;
+  border: 1px solid #e5ebf5;
+  border-radius: 15px;
+  background: #ffffff;
+  transition:
+    transform 0.22s ease,
+    border-color 0.22s ease,
+    box-shadow 0.22s ease,
+    background 0.22s ease;
+}
+
+.dashboard .dash-shortcut:hover {
+  transform: translateY(-3px);
+  border-color: #b7caf0;
+  background: #f8faff;
+  box-shadow: 0 8px 20px rgba(36, 87, 214, 0.09);
+}
+
+.dashboard .dash-shortcut__icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  color: #2457d6;
+  background: linear-gradient(145deg, #edf3ff, #e0eaff);
+  transition: transform 0.22s ease;
+}
+
+.dashboard .dash-shortcut:hover .dash-shortcut__icon {
+  transform: scale(1.07);
+}
+
+.dashboard .dash-shortcut__copy strong {
+  color: #1c3155;
+  font-weight: 750;
+}
+
+.dashboard .dash-shortcut__copy small {
+  margin-top: 3px;
+  color: #8290a6;
+}
+
+.dashboard .dash-shortcut__arrow {
+  transition: transform 0.22s ease, color 0.22s ease;
+}
+
+.dashboard .dash-shortcut:hover .dash-shortcut__arrow {
+  color: #2457d6;
+  transform: translateX(-3px);
+}
+
+/* System Monitor */
+
+.dashboard .dash-live {
+  padding: 7px 11px;
+  border: 1px solid #d5f0e9;
+  background: #effaf7;
+  font-weight: 700;
+}
+
+.dashboard .dash-status {
+  padding: 15px 0;
+  border-top: 1px solid #edf0f6;
+  transition: background 0.2s ease;
+}
+
+.dashboard .dash-status > div {
+  gap: 4px;
+}
+
+.dashboard .dash-status strong {
+  color: #243957;
+  font-weight: 750;
+}
+
+.dashboard .dash-status small {
+  color: #8794a8;
+  line-height: 1.6;
+}
+
+.dashboard .dash-status__value {
+  font-weight: 750;
+}
+
+.dashboard .dash-status__dot {
+  box-shadow: 0 0 0 4px rgba(13, 148, 136, 0.09);
+}
+
+.dashboard .dash-status__dot.is-error {
+  box-shadow: 0 0 0 4px rgba(212, 93, 67, 0.09);
+}
+
+/* Smooth and accessible motion */
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard .dash-panel,
+  .dashboard .dash-shortcut,
+  .dashboard .dash-shortcut__icon,
+  .dashboard .dash-shortcut__arrow {
+    transition: none;
+  }
+
+  .dashboard .dash-shortcut:hover {
+    transform: none;
+  }
+}
+
+
+/* ---------- EduQuality AI Premium Survey & Context ---------- */
+
+/* Recent Surveys */
+
+.dashboard .dash-survey-list {
+  gap: 2px;
+}
+
+.dashboard .dash-survey {
+  padding: 14px 10px;
+  border-top: 1px solid #edf0f6;
+  border-radius: 12px;
+  transition: background 0.2s ease, padding 0.2s ease;
+}
+
+.dashboard .dash-survey:hover {
+  background: #f8faff;
+}
+
+.dashboard .dash-survey__icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  color: #2457d6;
+  background: linear-gradient(145deg, #edf3ff, #e0eaff);
+}
+
+.dashboard .dash-survey__main {
+  gap: 5px;
+}
+
+.dashboard .dash-survey__main strong {
+  color: #243957;
+  font-weight: 750;
+}
+
+.dashboard .dash-survey__main small {
+  color: #8794a8;
+}
+
+.dashboard .dash-survey__status {
+  padding: 5px 10px;
+  border: 1px solid #e7ebf2;
+  font-weight: 700;
+}
+
+.dashboard .dash-survey__status.status--open {
+  border-color: #d5f0e9;
+  background: #effaf7;
+}
+
+.dashboard .dash-survey__status.status--closed {
+  border-color: #f5ded7;
+  background: #fff4f0;
+}
+
+/* Text Links */
+
+.dashboard .dash-text-link {
+  transition: color 0.2s ease;
+}
+
+.dashboard .dash-text-link:hover {
+  color: #173fa8;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* Empty States */
+
+.dashboard .dash-empty {
+  padding: 24px 14px;
+  border: 1px dashed #dce5f3;
+  border-radius: 13px;
+  background: #fafcff;
+  color: #8290a6;
+  text-align: center;
+  line-height: 1.8;
+}
+
+/* Academic Context */
+
+.dashboard .dash-context-panel > p {
+  color: #7d8ca3;
+  line-height: 1.8;
+}
+
+.dashboard .dash-context-value {
+  padding: 16px;
+  border: 1px solid #e2eafa;
+  border-radius: 15px;
+  background: linear-gradient(145deg, #f8faff, #f1f5fd);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.dashboard .dash-context-value:hover {
+  border-color: #b9ccef;
+  box-shadow: 0 6px 16px rgba(36, 87, 214, 0.06);
+}
+
+.dashboard .dash-context-icon {
+  width: 43px;
+  height: 43px;
+  border-radius: 13px;
+  color: #2457d6;
+  background: linear-gradient(145deg, #eaf1ff, #dce8ff);
+}
+
+.dashboard .dash-context-value small {
+  margin-bottom: 4px;
+  color: #8290a6;
+}
+
+.dashboard .dash-context-value strong {
+  color: #243957;
+  font-weight: 750;
+  line-height: 1.6;
+}
+
+.dashboard .dash-context-note {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f0faf7;
+  color: #668b82;
+  line-height: 1.7;
+}
+
+/* Accessible Motion */
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard .dash-survey,
+  .dashboard .dash-text-link,
+  .dashboard .dash-context-value {
+    transition: none;
+  }
+}
+
+/* ---------- Quality Standards Button Text ---------- */
+
+.main--wide .quality-panel .btn--ghost {
+  color: #ffffff !important;
+}
+
+.main--wide .quality-panel .btn--ghost:hover {
+  color: #ffffff !important;
+}
+
+/* Academic Calendar - Edit Buttons */
+.main--wide .btn--ghost {
+  color: #ffffff !important;
+}
+
+/* ---------- Survey Results Sentiment Colors ---------- */
+.tag--positive {
+  color: #15803d !important;
+  border-color: #16a34a !important;
+  background: #f0fdf4;
+}
+
+.tag--negative {
+  color: #dc2626 !important;
+  border-color: #ef4444 !important;
+  background: #fef2f2;
+}
+
+.dot--pos {
+  background-color: #16a34a !important;
+}
+
+.dot--neg {
+  background-color: #ef4444 !important;
+}
+
+
+/* ---------- EduQuality AI - Premium Survey Results ---------- */
+
+/* Summary KPI Cards */
+.main--wide .cards .card {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(145deg, #ffffff 0%, #f1f6ff 100%);
+  border: 1px solid #dce7f7;
+  border-radius: 18px;
+  padding: 22px 20px;
+  gap: 9px;
+  box-shadow: 0 5px 18px rgba(25, 55, 100, 0.06);
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.main--wide .cards .card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 100%;
+  height: 4px;
+  background: linear-gradient(90deg, #2457d6, #60a5fa);
+}
+
+.main--wide .cards .card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 10px 25px rgba(25, 55, 100, 0.11);
+}
+
+.main--wide .cards .card__label {
+  color: #52647e;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.main--wide .cards .card__value {
+  color: #17366e;
+  font-size: 2.1rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.main--wide .cards .score {
+  font-size: 1.45rem;
+}
+
+@media (max-width: 600px) {
+  .main--wide .cards .card {
+    padding: 17px;
+  }
+
+  .main--wide .cards .card__value {
+    font-size: 1.8rem;
+  }
+}
+
+/* ---------- Premium Executive Summary ---------- */
+
+.main--wide .summary {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(120deg, #10264d 0%, #173d78 65%, #2457d6 100%);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 15px;
+  padding: 24px 26px;
+  margin: 20px 0 26px;
+  box-shadow: 0 9px 25px rgba(16, 38, 77, 0.15);
+  color: #ffffff;
+}
+
+.main--wide .summary h2 {
+  color: #ffffff;
+  font-size: 1.2rem;
+  font-weight: 800;
+  margin-bottom: 12px;
+}
+
+.main--wide .summary p {
+  color: #e6efff;
+  line-height: 2;
+  font-size: 1rem;
+}
+
+.main--wide .summary::after {
+  content: "";
+  position: absolute;
+  width: 150px;
+  height: 150px;
+  left: -45px;
+  bottom: -85px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 50%;
+  box-shadow: 0 0 0 22px rgba(255, 255, 255, 0.035),
+              0 0 0 44px rgba(255, 255, 255, 0.025);
+  pointer-events: none;
+}
+
+@media (max-width: 400px) {
+  .main--wide .summary {
+    padding: 15px;
+  }
+}
+
+/* Executive Summary - Readability */
+.main--wide .summary p {
+  font-size: 1.1rem;
+  line-height: 2.0;
+}
+
+/* ---------- Premium Open Questions & Comments ---------- */
+
+.main--wide .open {
+  background: linear-gradient(145deg, #ffffff 0%, #f7f9ff 100%);
+  border: 1px solid #dce6f5;
+  border-radius: 18px;
+  padding: 22px;
+  margin-bottom: 18px;
+  box-shadow: 0 5px 18px rgba(25, 55, 100, 0.055);
+}
+
+.main--wide .open h3 {
+  color: #17366e;
+  font-size: 1.08rem;
+  font-weight: 800;
+  line-height: 1.8;
+  padding-bottom: 13px;
+  border-bottom: 1px solid #e5ebf5;
+}
+
+.main--wide .open h3 .muted {
+  display: inline-block;
+  color: #64748b;
+  background: #edf3ff;
+  border: 1px solid #dce7f7;
+  border-radius: 20px;
+  padding: 3px 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.main--wide .themes {
+  gap: 9px;
+  margin: 16px 0;
+}
+
+.main--wide .theme {
+  background: #f1f5ff;
+  border: 1px solid #dce7f7;
+  border-radius: 10px;
+  padding: 7px 12px;
+  color: #29436c;
+  font-size: 0.88rem;
+}
+
+.main--wide .theme b {
+  color: #17366e;
+  background: #ffffff;
+  border-radius: 7px;
+  padding: 2px 7px;
+}
+
+.main--wide .comments {
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.main--wide .comments li {
+  align-items: flex-start;
+  background: #ffffff;
+  border: 1px solid #e3eaf5;
+  border-radius: 12px;
+  padding: 12px 14px;
+  gap: 14px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.main--wide .comments li:hover {
+  border-color: #b8cbed;
+  box-shadow: 0 3px 12px rgba(25, 55, 100, 0.06);
+}
+
+.main--wide .comments li > span:first-child {
+  color: #334155;
+  line-height: 1.9;
+  font-size: 0.94rem;
+}
+
+.main--wide .comments .tag {
+  padding: 4px 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.main--wide .comments .tag--positive {
+  color: #15803d !important;
+  border-color: #86efac !important;
+  background: #f0fdf4;
+}
+
+.main--wide .comments .tag--negative {
+  color: #dc2626 !important;
+  border-color: #fca5a5 !important;
+  background: #fef2f2;
+}
+
+.main--wide .comments .tag--neutral {
+  color: #64748b;
+  border-color: #cbd5e1;
+  background: #f8fafc;
+}
+
+.main--wide .open .link {
+  color: #2457d6;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.main--wide .open .link:hover {
+  color: #17366e;
+  text-decoration: underline;
+}
+
+@media (max-width: 600px) {
+  .main--wide .open {
+    padding: 16px;
+  }
+
+  .main--wide .comments li {
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+
+/* ---------- Smooth Page Transitions ---------- */
+
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.workspace > .main,
+.workspace > main.main {
+  animation: pageEnter 0.35s ease-out both;
+  will-change: opacity, transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace > .main,
+  .workspace > main.main {
+    animation: none;
+    will-change: auto;
+  }
+}
+
+/* ---------- EduQuality AI - Global Smooth Interactions ---------- */
+
+/* Buttons */
+.btn {
+  transition:
+    background-color 0.22s ease,
+    color 0.22s ease,
+    border-color 0.22s ease,
+    box-shadow 0.22s ease,
+    transform 0.22s ease,
+    filter 0.22s ease;
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Sidebar Navigation */
+.sidebar {
+  transition:
+    padding 0.25s ease,
+    background-color 0.25s ease;
+}
+
+.nav a {
+  transition:
+    background-color 0.22s ease,
+    color 0.22s ease,
+    border-color 0.22s ease,
+    box-shadow 0.22s ease,
+    transform 0.22s ease;
+}
+
+.nav a:hover {
+  transform: translateX(-3px);
+}
+
+.nav a:active {
+  transform: scale(0.98);
+}
+
+/* Inputs and Selects */
+input,
+textarea,
+select {
+  transition:
+    border-color 0.22s ease,
+    box-shadow 0.22s ease,
+    background-color 0.22s ease;
+}
+
+/* Cards and Panels */
+.card,
+.node,
+.step,
+.quality-panel,
+.question,
+.summary,
+.rsection,
+.open {
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease,
+    background-color 0.25s ease;
+}
+
+/* Links */
+a {
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+/* Modal */
+.modal {
+  transition:
+    opacity 0.25s ease,
+    transform 0.25s ease;
+}
+
+/* Reduced Motion Accessibility */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- EduQuality AI Brand Identity ---------- */
+.brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  direction: rtl;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 1;
+}
+
+.brand-mark {
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 13px;
+  color: #91c5ff;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.15),
+    rgba(83, 145, 230, 0.12)
+  );
+  border: 1px solid rgba(190, 218, 255, 0.25);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.12);
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.brand-mark svg {
+  width: 31px;
+  height: 31px;
+}
+
+.brand-lockup:hover .brand-mark {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 16px rgba(91, 160, 255, 0.2);
+}
+
+@media (max-width: 560px) {
+  .brand-mark {
+    width: 36px;
+    height: 36px;
+  }
+
+  .brand-mark svg {
+    width: 27px;
+    height: 27px;
+  }
+}
+
+
+/* ---------- Login Page Visual Restoration ---------- */
+
+/* Campus Background */
+.login-page .login__visual {
+  background:
+    linear-gradient(
+      90deg,
+      rgba(10, 24, 50, 0.08) 0%,
+      rgba(10, 24, 50, 0.18) 100%
+    ),
+url("/login-campus.png") center / cover no-repeat;
+}
+/* Login Form Card */
+.login-page .login__card {
+  padding: 26px !important;
+  border: 1px solid #e0e8f5 !important;
+  border-radius: 20px !important;
+  background: rgba(255, 255, 255, 0.92) !important;
+  box-shadow: 0 12px 35px rgba(25, 55, 100, 0.09) !important;
+}
+
+/* Google Login Button */
+.login-page .login__google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 18px;
+  border: 1px solid #d8e1ef;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #26364f;
+  font-size: 0.94rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(25, 55, 100, 0.04);
+  transition: all 0.22s ease;
+}
+
+.login-page .login__google svg {
+  width: 21px;
+  height: 21px;
+  flex-shrink: 0;
+}
+
+.login-page .login__google:hover {
+  border-color: #a9bfeb;
+  background: #f7f9ff;
+  box-shadow: 0 7px 18px rgba(36, 87, 214, 0.10);
+  transform: translateY(-2px);
+}
+
+.login-page .login__google:active {
+  transform: scale(0.98);
+}
+
+/* Mobile */
+@media (max-width: 700px) {
+  .login-page .login__card {
+    padding: 20px !important;
+  }
+}
+
+/* ---------- Login Campus Image - Remove Duplicated Content ---------- */
+
+.login-page .login__visual-content,
+.login-page .login__visual-footer,
+.login-page .login__visual-glow {
+  display: none !important;
+}
+
+.login-page .login__visual::before {
+  display: none !important;
+}
+
+/* ---------- Login Desktop Full Screen Fit ---------- */
+@media (min-width: 701px) {
+  .login-page {
+    min-height: 100vh;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  .login__visual {
+    min-height: 0;
+    height: 100%;
+  }
+
+  .login__form-side {
+    min-height: 0;
+    padding-top: 28px;
+    padding-bottom: 28px;
+  }
+
+  .login__intro {
+    margin-top: 28px;
+    margin-bottom: 22px;
+  }
+
+  .login-page .login__card {
+    gap: 14px;
+  }
+
+  .login__secure {
+    margin-top: 16px;
+  }
+}
+
+/* ---------- Login - Visible Organic Corner Shapes ---------- */
+
+.login__form-side,
+.login__visual {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+/* Decorative shapes */
+.login__form-side::before,
+.login__form-side::after,
+.login__visual::before,
+.login__visual::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  width: 170px;
+  height: 170px;
+  border-radius: 38% 62% 65% 35% / 40% 45% 55% 60%;
+  pointer-events: none;
+}
+
+/* Form side - top left */
+.login__form-side::before {
+  top: -95px;
+  left: -85px;
+  background: rgba(59, 130, 246, 0.16);
+  border: 1px solid rgba(36, 87, 214, 0.20);
+  box-shadow: 0 0 0 18px rgba(36, 87, 214, 0.045);
+}
+
+/* Form side - bottom right */
+.login__form-side::after {
+  bottom: -100px;
+  right: -90px;
+  background: rgba(96, 165, 250, 0.18);
+  border: 1px solid rgba(36, 87, 214, 0.16);
+  box-shadow: 0 0 0 18px rgba(36, 87, 214, 0.04);
+}
+
+/* Image side - top right */
+.login__visual::before {
+  top: -95px;
+  right: -85px;
+  background: rgba(96, 165, 250, 0.22);
+  border: 1px solid rgba(190, 215, 255, 0.32);
+  box-shadow: 0 0 0 18px rgba(190, 215, 255, 0.07);
+}
+
+/* Image side - bottom left */
+.login__visual::after {
+  bottom: -100px;
+  left: -90px;
+  background: rgba(13, 148, 136, 0.20);
+  border: 1px solid rgba(110, 231, 220, 0.25);
+  box-shadow: 0 0 0 18px rgba(110, 231, 220, 0.06);
+}
+
+/* Keep all content above decorations */
+.login__form-wrap,
+.login__visual-content,
+.login__visual-footer {
+  position: relative;
+  z-index: 1;
+}
+
+@media (max-width: 700px) {
+  .login__form-side::before,
+  .login__form-side::after,
+  .login__visual::before,
+  .login__visual::after {
+    width: 115px;
+    height: 115px;
+  }
+}
+
+/* ---------- Login Responsive Split Layout ---------- */
+
+.login-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+}
+
+.login__form-side,
+.login__visual {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.login__visual {
+  min-height: 0;
+  height: 100%;
+  background-position: center;
+  background-size: cover;
+}
+
+.login__form-wrap {
+  width: min(100%, 430px);
+  min-width: 0;
+}
+
+@media (min-width: 701px) {
+  .login-page {
+    height: 100vh;
+    min-height: 600px;
+  }
+
+  .login__visual {
+    min-height: 0;
+    height: 100%;
+  }
+}
+
+@media (max-width: 700px) {
+  .login-page {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    min-height: 100vh;
+  }
+
+  .login__visual {
+    height: auto;
+    min-height: 300px;
+  }
+}
+
+/* Login Welcome Text */
+.login__eyebrow {
+  font-size: 0.95rem !important;
+  font-weight: 700;
+}

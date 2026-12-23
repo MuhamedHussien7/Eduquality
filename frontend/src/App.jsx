@@ -1,7 +1,9 @@
+
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./AuthContext.jsx";
 import Layout from "./Layout.jsx";
 import Login from "./pages/Login.jsx";
+import GoogleCallback from "./pages/GoogleCallback.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import Structure from "./pages/Structure.jsx";
 import Calendar from "./pages/Calendar.jsx";
@@ -14,8 +16,10 @@ import QualityStandards from "./pages/QualityStandards.jsx";
 
 function Protected({ children }) {
   const { user, loading } = useAuth();
+
   if (loading) return <p className="center-note">جاري التحميل…</p>;
   if (!user) return <Navigate to="/login" replace />;
+
   return children;
 }
 
@@ -23,7 +27,9 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/auth/google/callback" element={<GoogleCallback />} />
       <Route path="/s/:token" element={<PublicSurvey />} />
+
       <Route
         element={
           <Protected>
@@ -40,6 +46,7 @@ export default function App() {
         <Route path="/surveys/new" element={<GenerateSurveys />} />
         <Route path="/surveys/:id/results" element={<Results />} />
       </Route>
+
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
