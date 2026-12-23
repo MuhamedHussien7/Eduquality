@@ -197,7 +197,7 @@ export default function QualityStandards() {
           <p>ارفع ملف XLSX يحتوي على الأعمدة Code وName، ويمكن إضافة Description وWeight اختياريًا. الخلايا الفارغة للوزن ستظل فارغة.</p>
           <div className="actions" style={{ flexWrap: "wrap", alignItems: "center" }}>
             <button className="btn btn--ghost" type="button" onClick={() => qualityApi.criteriaImportTemplate(Number(selected.standard))}>تحميل قالب Excel</button>
-            <input key={importFile ? importFile.name : "empty"} type="file" accept=".xlsx" onChange={(event) => { setImportFile(event.target.files?.[0] ?? null); setImportPreview(null); }} />
+            <input type="file" accept=".xlsx" onChange={(event) => { setImportFile(event.target.files?.[0] ?? null); setImportPreview(null); }} />
             <button className="btn" type="button" disabled={!importFile || importBusy} onClick={previewCriteriaFile}>{importBusy ? "جارٍ الفحص…" : "معاينة الملف"}</button>
           </div>
           {importPreview && <div style={{ marginTop: 12 }}>
@@ -219,7 +219,7 @@ export default function QualityStandards() {
         <p>حمّل القالب الخاص بالمعيار المحدد. استخدم كود العنصر من ورقة Criteria Reference، ويمكن إضافة أكثر من مؤشر للعنصر نفسه. المعاينة لا تحفظ أي بيانات.</p>
         <div className="actions" style={{ flexWrap: "wrap", alignItems: "center" }}>
           <button className="btn btn--ghost" type="button" onClick={() => qualityApi.kpiImportTemplate(Number(selected.standard))}>تحميل قالب مؤشرات الأداء</button>
-          <input key={kpiImportFile ? kpiImportFile.name : "kpi-empty"} type="file" accept=".xlsx" onChange={(event) => { setKpiImportFile(event.target.files?.[0] ?? null); setKpiImportPreview(null); }} />
+          <input type="file" accept=".xlsx" onChange={(event) => { setKpiImportFile(event.target.files?.[0] ?? null); setKpiImportPreview(null); }} />
           <button className="btn" type="button" disabled={!kpiImportFile || kpiImportBusy} onClick={previewKpiFile}>{kpiImportBusy ? "جارٍ الفحص…" : "معاينة المؤشرات"}</button>
         </div>
         {kpiImportPreview && <div style={{ marginTop: 12 }}>
