@@ -187,21 +187,6 @@ export default function QualityStandards() {
           <ItemActions editable={editable} onEdit={() => open("standard", s)} onDelete={() => remove("standard", s)} />
         </article>)}</div>}
       </section>}
-      {selected.standard && editable && <section className="quality-panel">
-        <div className="quality-panel__head"><h2>استيراد مؤشرات الأداء من Excel</h2></div>
-        <p>حمّل القالب الخاص بالمعيار المحدد. استخدم كود العنصر من ورقة Criteria Reference، ويمكن إضافة أكثر من مؤشر للعنصر نفسه. المعاينة لا تحفظ أي بيانات.</p>
-        <div className="actions" style={{ flexWrap: "wrap", alignItems: "center" }}>
-          <button className="btn btn--ghost" type="button" onClick={() => qualityApi.kpiImportTemplate(Number(selected.standard))}>تحميل قالب مؤشرات الأداء</button>
-          <input key={kpiImportFile ? kpiImportFile.name : "kpi-empty"} type="file" accept=".xlsx" onChange={(event) => { setKpiImportFile(event.target.files?.[0] ?? null); setKpiImportPreview(null); }} />
-          <button className="btn" type="button" disabled={!kpiImportFile || kpiImportBusy} onClick={previewKpiFile}>{kpiImportBusy ? "جارٍ الفحص…" : "معاينة المؤشرات"}</button>
-        </div>
-        {kpiImportPreview && <div style={{ marginTop: 12 }}>
-          <p><strong>عدد المؤشرات:</strong> {kpiImportPreview.total} · <strong>صالحة:</strong> {kpiImportPreview.valid} · <strong>الأخطاء:</strong> {kpiImportPreview.errors.length}</p>
-          {kpiImportPreview.errors.length > 0 && <div className="form-error" role="alert"><strong>يجب تصحيح الأخطاء قبل الحفظ:</strong><ul>{kpiImportPreview.errors.map((error, index) => <li key={index}>صف {error.row || "—"} ({error.criteria_code || "بدون كود"} – {error.name || "بدون اسم"}): {error.errors.join("، ")}</li>)}</ul></div>}
-          {kpiImportPreview.rows.length > 0 && <div className="table-wrap"><table><thead><tr><th>كود العنصر</th><th>اسم العنصر</th><th>اسم المؤشر</th><th>الوحدة</th><th>المستهدف</th><th>الدورية</th></tr></thead><tbody>{kpiImportPreview.rows.slice(0, 12).map((row) => <tr key={row.row}><td dir="ltr">{row.criteria_code}</td><td>{row.criteria_name || "—"}</td><td>{row.name}</td><td>{row.unit || "—"}</td><td>{row.target_value ?? "—"}</td><td>{row.measurement_frequency || "—"}</td></tr>)}</tbody></table>{kpiImportPreview.rows.length > 12 && <small>يتم عرض أول 12 صفًا فقط في المعاينة.</small>}</div>}
-          <button className="btn" type="button" disabled={!kpiImportPreview.can_commit || kpiImportBusy} onClick={commitKpiFile}>اعتماد الاستيراد وحفظ المؤشرات</button>
-        </div>}
-      </section>}
       {selected.standard && <section className="quality-panel">
         <div className="quality-panel__head"><h2>3. عناصر المعيار</h2><span className="chip">{visibleCriteria.length} عنصر</span><ItemActions editable={editable} addLabel="إضافة عنصر" onAdd={() => open("criterion", null, Number(selected.standard))} /></div>
         {editable && <div className="step" style={{ marginBottom: 16 }}>
@@ -226,6 +211,21 @@ export default function QualityStandards() {
       </section>}
       {selected.criterion && <section className="quality-panel">
         <div className="quality-panel__head"><h2>4. مؤشرات الأداء (KPIs)</h2><span className="chip">{visibleKpis.length} مؤشر</span><ItemActions editable={editable} addLabel="إضافة مؤشر" onAdd={() => open("kpi", null, Number(selected.criterion))} /></div>
+        {editable && <>
+        <div className="quality-panel__head"><h2>استيراد مؤشرات الأداء من Excel</h2></div>
+        <p>حمّل القالب الخاص بالمعيار المحدد. استخدم كود العنصر من ورقة Criteria Reference، ويمكن إضافة أكثر من مؤشر للعنصر نفسه. المعاينة لا تحفظ أي بيانات.</p>
+        <div className="actions" style={{ flexWrap: "wrap", alignItems: "center" }}>
+          <button className="btn btn--ghost" type="button" onClick={() => qualityApi.kpiImportTemplate(Number(selected.standard))}>تحميل قالب مؤشرات الأداء</button>
+          <input key={kpiImportFile ? kpiImportFile.name : "kpi-empty"} type="file" accept=".xlsx" onChange={(event) => { setKpiImportFile(event.target.files?.[0] ?? null); setKpiImportPreview(null); }} />
+          <button className="btn" type="button" disabled={!kpiImportFile || kpiImportBusy} onClick={previewKpiFile}>{kpiImportBusy ? "جارٍ الفحص…" : "معاينة المؤشرات"}</button>
+        </div>
+        {kpiImportPreview && <div style={{ marginTop: 12 }}>
+          <p><strong>عدد المؤشرات:</strong> {kpiImportPreview.total} · <strong>صالحة:</strong> {kpiImportPreview.valid} · <strong>الأخطاء:</strong> {kpiImportPreview.errors.length}</p>
+          {kpiImportPreview.errors.length > 0 && <div className="form-error" role="alert"><strong>يجب تصحيح الأخطاء قبل الحفظ:</strong><ul>{kpiImportPreview.errors.map((error, index) => <li key={index}>صف {error.row || "—"} ({error.criteria_code || "بدون كود"} – {error.name || "بدون اسم"}): {error.errors.join("، ")}</li>)}</ul></div>}
+          {kpiImportPreview.rows.length > 0 && <div className="table-wrap"><table><thead><tr><th>كود العنصر</th><th>اسم العنصر</th><th>اسم المؤشر</th><th>الوحدة</th><th>المستهدف</th><th>الدورية</th></tr></thead><tbody>{kpiImportPreview.rows.slice(0, 12).map((row) => <tr key={row.row}><td dir="ltr">{row.criteria_code}</td><td>{row.criteria_name || "—"}</td><td>{row.name}</td><td>{row.unit || "—"}</td><td>{row.target_value ?? "—"}</td><td>{row.measurement_frequency || "—"}</td></tr>)}</tbody></table>{kpiImportPreview.rows.length > 12 && <small>يتم عرض أول 12 صفًا فقط في المعاينة.</small>}</div>}
+          <button className="btn" type="button" disabled={!kpiImportPreview.can_commit || kpiImportBusy} onClick={commitKpiFile}>اعتماد الاستيراد وحفظ المؤشرات</button>
+        </div>}
+        </>}
         {visibleKpis.length === 0 ? <p className="empty">لا توجد مؤشرات أداء مرتبطة بهذا العنصر.</p> : <div className="quality-list">{visibleKpis.map((k) => <article key={k.id} className="quality-kpi">
           <div><strong>{k.name}</strong><p>{k.description || "لا يوجد وصف"}</p><small>{[k.formula && `المعادلة: ${k.formula}`, k.target_value != null && `المستهدف: ${k.target_value} ${k.unit || ""}`, k.measurement_frequency && `الدورية: ${k.measurement_frequency}`].filter(Boolean).join(" · ")}</small></div>
           <ItemActions editable={editable} onEdit={() => open("kpi", k)} onDelete={() => remove("kpi", k)} />
