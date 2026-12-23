@@ -193,3 +193,36 @@ def test_kpi_bulk_import_rejects_unknown_criterion_and_duplicates(client, make_u
     assert response.json()["can_commit"] is False
     assert len(response.json()["errors"]) == 2
     assert client.get(f"{API}/quality/kpis?criteria_id={criterion['id']}", headers=headers).json() == []
+
+
+def test_kpi_bulk_import_validates_numeric_target_precision(client, make_user, university_id, world):
+    headers = auth(client, make_user("quality_officer", faculty_id=world["faculty_id"]))
+    suffix = code()
+    framework = client.post(f"{API}/quality/frameworks", headers=headers, json={
+        "university_id": university_id, "name": f"T_QUALITY_{suffix}"
+    }).json()
+    standard = client.post(f"{API}/quality/standards", headers=headers, json={
+        "framework_id": framework["id"], "code": suffix, "name": "معيار حدود المستهدف"
+    }).json()
+    criterion = client.post(f"{API}/quality/criteria", headers=headers, json={
+        "standard_id": standard["id"], "code": f"{suffix}-C1", "name": "عنصر تجريبي"
+    }).json()
+
+    payload = _kpi_xlsx([
+        [criterion["code"], "مستهدف عند الحد الأقصى", None, None, "درجة", 9999999999.99, "سنوي"],
+        [criterion["code"], "مستهدف يتجاوز الحد الأقصى", None, None, "درجة", 10000000000, "سنوي"],
+    ])
+    response = client.post(f"{API}/quality/kpis/import-preview", headers=headers,
+                           data={"standard_id": str(standard["id"])},
+                           files={"file": ("kpis.xlsx", payload,
+                                  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["can_commit"] is False
+    assert result["total"] == 2
+    assert result["valid"] == 1
+    assert len(result["errors"]) == 1
+    assert "القيمة المستهدفة" in result["errors"][0]["errors"][0]
+    assert result["rows"][0]["target_value"] == "9999999999.99"
+    assert client.get(f"{API}/quality/kpis?criteria_id={criterion['id']}", headers=headers).json() == []
