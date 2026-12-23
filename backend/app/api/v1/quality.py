@@ -355,7 +355,9 @@ def _kpi_import_rows(data: bytes, standard_id: int, db: Session):
         if target_raw is not None and str(target_raw).strip() != "":
             try:
                 target = Decimal(str(target_raw).strip())
-                if not target.is_finite() or len(target.as_tuple().digits) > 12 or target.as_tuple().exponent < -2:
+                if (not target.is_finite()
+                        or target.copy_abs() > Decimal("9999999999.99")
+                        or target.as_tuple().exponent < -2):
                     raise InvalidOperation
             except (InvalidOperation, ValueError):
                 row_errors.append("القيمة المستهدفة يجب أن تكون رقمًا بحد أقصى منزلتين عشريتين و12 رقمًا")
