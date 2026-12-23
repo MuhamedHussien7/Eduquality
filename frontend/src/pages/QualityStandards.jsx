@@ -54,6 +54,7 @@ export default function QualityStandards() {
   const [modal, setModal] = useState(null);
   const [status, setStatus] = useState("loading");
   const [notice, setNotice] = useState("");
+  const [noticeType, setNoticeType] = useState("error");
   const [importFile, setImportFile] = useState(null);
   const [importPreview, setImportPreview] = useState(null);
   const [importBusy, setImportBusy] = useState(false);
@@ -122,17 +123,19 @@ export default function QualityStandards() {
   const commitKpiFile = async () => {
     if (!kpiImportFile || !selected.standard || !kpiImportPreview?.can_commit) return;
     if (!window.confirm("سيتم إضافة " + kpiImportPreview.total + " مؤشر أداء إلى عناصر المعيار المحدد. هل تريد المتابعة؟")) return;
-    setKpiImportBusy(true); setNotice("");
+    setKpiImportBusy(true); setNotice(""); setNoticeType("error");
     try {
       const result = await qualityApi.kpiImportCommit(Number(selected.standard), kpiImportFile);
       setNotice(result.message || "اكتملت عملية استيراد المؤشرات.");
       if (!result.committed) {
+        setNoticeType("error");
         setKpiImportPreview({ total: result.total, valid: 0, can_commit: false, rows: [], errors: result.errors || [] });
         return;
       }
+      setNoticeType("success");
       setKpiImportPreview(null); setKpiImportFile(null);
       await load();
-    } catch (err) { setNotice(errorMessage(err)); }
+    } catch (err) { setNoticeType("error"); setNotice(errorMessage(err)); }
     finally { setKpiImportBusy(false); }
   };
 
@@ -169,7 +172,7 @@ export default function QualityStandards() {
       {editable && <button className="btn" type="button" disabled={!frameworkUniversityId} onClick={() => open("framework", null, frameworkUniversityId)}>+ إطار جودة جديد</button>}
     </div>
     {!editable && <p className="banner">وضع العرض فقط. صلاحية framework.manage مطلوبة لإضافة البيانات أو تعديلها.</p>}
-    {notice && <p className="form-error" role="alert">{notice}</p>}
+    {notice && <p className={noticeType === "success" ? "notice notice--success" : "form-error"} role="alert">{noticeType === "success" && <span className="notice__check" aria-hidden="true">✓</span>}{notice}</p>}
     {frameworks.length === 0 ? <section className="step"><h2>لا توجد أطر جودة بعد</h2><p>ابدأ بإضافة إطار جودة، ثم أضف المعايير وعناصرها ومؤشرات الأداء. لم تتم إضافة أي معايير أو مؤشرات افتراضية.</p></section> : <>
       <section className="quality-panel">
         <div className="quality-panel__head"><h2>1. أطر الجودة</h2><span className="chip">{frameworks.length} إطار</span></div>
