@@ -687,3 +687,15 @@ body {
   background: rgba(13, 148, 136, .22);
   border-color: rgba(77, 205, 190, .55);
 }
+
+.top .top__logout-icon {
+  color: #f87171;
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.top .top__logout {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
