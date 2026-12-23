@@ -37,8 +37,8 @@ def _kpi_xlsx(rows):
     return output.getvalue()
 
 
-def test_quality_officer_can_manage_framework_tree(client, make_user, university_id):
-    headers = auth(client, make_user("quality_officer"))
+def test_quality_officer_can_manage_framework_tree(client, make_user, university_id, world):
+    headers = auth(client, make_user("quality_officer", faculty_id=world["faculty_id"]))
     suffix = code()
     framework = client.post(f"{API}/quality/frameworks", headers=headers, json={
         "university_id": university_id, "name": f"T_QUALITY_{suffix}", "version": "1.0"
@@ -90,8 +90,8 @@ def _criteria_xlsx(rows):
     return output.getvalue()
 
 
-def test_criteria_bulk_import_preview_then_commit(client, make_user, university_id):
-    headers = auth(client, make_user("quality_officer"))
+def test_criteria_bulk_import_preview_then_commit(client, make_user, university_id, world):
+    headers = auth(client, make_user("quality_officer", faculty_id=world["faculty_id"]))
     suffix = code()
     framework = client.post(f"{API}/quality/frameworks", headers=headers, json={
         "university_id": university_id, "name": f"T_QUALITY_{suffix}"
@@ -127,8 +127,8 @@ def test_criteria_bulk_import_preview_then_commit(client, make_user, university_
 
 
 
-def test_kpi_bulk_import_preview_then_commit(client, make_user, university_id):
-    headers = auth(client, make_user("quality_officer"))
+def test_kpi_bulk_import_preview_then_commit(client, make_user, university_id, world):
+    headers = auth(client, make_user("quality_officer", faculty_id=world["faculty_id"]))
     suffix = code()
     framework = client.post(f"{API}/quality/frameworks", headers=headers, json={
         "university_id": university_id, "name": f"T_QUALITY_{suffix}"
@@ -166,8 +166,8 @@ def test_kpi_bulk_import_preview_then_commit(client, make_user, university_id):
     assert {item["name"] for item in saved.json()} == {"مؤشر أول", "مؤشر ثان"}
 
 
-def test_kpi_bulk_import_rejects_unknown_criterion_and_duplicates(client, make_user, university_id):
-    headers = auth(client, make_user("quality_officer"))
+def test_kpi_bulk_import_rejects_unknown_criterion_and_duplicates(client, make_user, university_id, world):
+    headers = auth(client, make_user("quality_officer", faculty_id=world["faculty_id"]))
     suffix = code()
     framework = client.post(f"{API}/quality/frameworks", headers=headers, json={
         "university_id": university_id, "name": f"T_QUALITY_{suffix}"
