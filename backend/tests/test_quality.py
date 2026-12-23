@@ -62,7 +62,7 @@ def test_quality_officer_can_manage_framework_tree(client, make_user, university
         "criteria_id": criterion_id, "name": "مؤشر تجريبي", "target_value": 80, "unit": "%"
     })
     assert kpi.status_code == 201, kpi.text
-    assert kpi.json()["target_value"] == "80.00"
+    assert Decimal(kpi.json()["target_value"]) == Decimal("80.00")
 
     assert client.get(f"{API}/quality/standards?framework_id={framework_id}", headers=headers).json()[0]["id"] == standard_id
     assert client.delete(f"{API}/quality/criteria/{criterion_id}", headers=headers).status_code == 409
