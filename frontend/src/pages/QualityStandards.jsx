@@ -203,6 +203,7 @@ export default function QualityStandards() {
       </section>}
       {selected.standard && <section className="quality-panel">
         <div className="quality-panel__head"><h2>3. عناصر المعيار</h2><span className="chip">{visibleCriteria.length} عنصر</span><ItemActions editable={editable} addLabel="إضافة عنصر" onAdd={() => open("criterion", null, Number(selected.standard))} /></div>
+        <div className="quality-search"><span aria-hidden="true">⌕</span><input type="search" value={criteriaSearch} onChange={(event) => setCriteriaSearch(event.target.value)} placeholder="ابحث باسم العنصر أو الكود…" aria-label="البحث في عناصر المعيار" /></div>
         {editable && <div className="step" style={{ marginBottom: 16 }}>
           <h3>استيراد عناصر من Excel</h3>
           <p>ارفع ملف XLSX يحتوي على الأعمدة Code وName، ويمكن إضافة Description وWeight اختياريًا. الخلايا الفارغة للوزن ستظل فارغة.</p>
@@ -218,7 +219,6 @@ export default function QualityStandards() {
             <button className="btn" type="button" disabled={!importPreview.can_commit || importBusy} onClick={commitCriteriaFile}>اعتماد الاستيراد وحفظ العناصر</button>
           </div>}
         </div>}
-        <div className="quality-search"><span aria-hidden="true">⌕</span><input type="search" value={criteriaSearch} onChange={(event) => setCriteriaSearch(event.target.value)} placeholder="ابحث باسم العنصر أو الكود…" aria-label="البحث في عناصر المعيار" /></div>
         {filteredCriteria.length === 0 ? <p className="empty">{visibleCriteria.length === 0 ? "لا توجد عناصر لهذا المعيار." : "لا توجد نتائج مطابقة للبحث."}</p> : <div className="quality-list">{filteredCriteria.map((c) => <article key={c.id} className={`quality-row ${Number(selected.criterion) === c.id ? "quality-row--active" : ""}`}>
           <button type="button" className="quality-row__select" onClick={() => setSelected((v) => ({ ...v, criterion: String(c.id) }))}><code dir="ltr">{c.code}</code><strong>{c.name}</strong>{c.weight != null && <small>الوزن: {c.weight}</small>}</button>
           <ItemActions editable={editable} onEdit={() => open("criterion", c)} onDelete={() => remove("criterion", c)} />
