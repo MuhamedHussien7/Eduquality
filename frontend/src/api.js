@@ -131,4 +131,7 @@ export const qualityApi = {
   criteriaImportTemplate: (standardId) => downloadFile(`/api/v1/quality/criteria/import-template?standard_id=${standardId}`, "criteria_import_template.xlsx"),
   criteriaImportPreview: (standardId, file) => upload("/api/v1/quality/criteria/import-preview", file, { standard_id: standardId }),
   criteriaImportCommit: (standardId, file) => upload("/api/v1/quality/criteria/import-commit", file, { standard_id: standardId }),
+  kpiImportTemplate: (standardId) => downloadFile(`/api/v1/quality/kpis/import-template?standard_id=${standardId}`, "kpi_import_template.xlsx"),
+  kpiImportPreview: (standardId, file) => upload("/api/v1/quality/kpis/import-preview", file, { standard_id: standardId }),
+  kpiImportCommit: (standardId, file) => upload("/api/v1/quality/kpis/import-commit", file, { standard_id: standardId }),
 };

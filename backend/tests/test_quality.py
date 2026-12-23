@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 
 import pytest
 from sqlalchemy import text
@@ -22,8 +23,23 @@ def code():
     return "T_" + uuid.uuid4().hex[:8]
 
 
-def test_quality_officer_can_manage_framework_tree(client, make_user, university_id):
-    headers = auth(client, make_user("quality_officer"))
+
+def _kpi_xlsx(rows):
+    from io import BytesIO
+    from openpyxl import Workbook
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "KPIs"
+    sheet.append(["Criteria_Code", "Name", "Description", "Formula", "Unit", "Target_Value", "Measurement_Frequency"])
+    for row in rows:
+        sheet.append(row)
+    output = BytesIO()
+    workbook.save(output)
+    return output.getvalue()
+
+
+def test_quality_officer_can_manage_framework_tree(client, make_user, university_id, world):
+    headers = auth(client, make_user("quality_officer", faculty_id=world["faculty_id"]))
     suffix = code()
     framework = client.post(f"{API}/quality/frameworks", headers=headers, json={
         "university_id": university_id, "name": f"T_QUALITY_{suffix}", "version": "1.0"
@@ -47,7 +63,7 @@ def test_quality_officer_can_manage_framework_tree(client, make_user, university
         "criteria_id": criterion_id, "name": "مؤشر تجريبي", "target_value": 80, "unit": "%"
     })
     assert kpi.status_code == 201, kpi.text
-    assert kpi.json()["target_value"] == "80.00"
+    assert Decimal(kpi.json()["target_value"]) == Decimal("80.00")
 
     assert client.get(f"{API}/quality/standards?framework_id={framework_id}", headers=headers).json()[0]["id"] == standard_id
     assert client.delete(f"{API}/quality/criteria/{criterion_id}", headers=headers).status_code == 409
@@ -75,8 +91,8 @@ def _criteria_xlsx(rows):
     return output.getvalue()
 
 
-def test_criteria_bulk_import_preview_then_commit(client, make_user, university_id):
-    headers = auth(client, make_user("quality_officer"))
+def test_criteria_bulk_import_preview_then_commit(client, make_user, university_id, world):
+    headers = auth(client, make_user("quality_officer", faculty_id=world["faculty_id"]))
     suffix = code()
     framework = client.post(f"{API}/quality/frameworks", headers=headers, json={
         "university_id": university_id, "name": f"T_QUALITY_{suffix}"
@@ -109,3 +125,104 @@ def test_criteria_bulk_import_preview_then_commit(client, make_user, university_
                                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
     assert duplicate.json()["can_commit"] is False
     assert duplicate.json()["errors"]
+
+
+
+def test_kpi_bulk_import_preview_then_commit(client, make_user, university_id, world):
+    headers = auth(client, make_user("quality_officer", faculty_id=world["faculty_id"]))
+    suffix = code()
+    framework = client.post(f"{API}/quality/frameworks", headers=headers, json={
+        "university_id": university_id, "name": f"T_QUALITY_{suffix}"
+    }).json()
+    standard = client.post(f"{API}/quality/standards", headers=headers, json={
+        "framework_id": framework["id"], "code": suffix, "name": "معيار مؤشرات تجريبي"
+    }).json()
+    criterion = client.post(f"{API}/quality/criteria", headers=headers, json={
+        "standard_id": standard["id"], "code": f"{suffix}-C1", "name": "عنصر تجريبي"
+    }).json()
+
+    payload = _kpi_xlsx([
+        [criterion["code"], "مؤشر أول", "وصف", "عدد الحالات / الإجمالي", "%", 80, "سنوي"],
+        [criterion["code"], "مؤشر ثان", None, None, "عدد", None, "فصلي"],
+    ])
+    upload = {"file": ("kpis.xlsx", payload, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}
+
+    preview = client.post(f"{API}/quality/kpis/import-preview", headers=headers,
+                          data={"standard_id": str(standard["id"])}, files=upload)
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["can_commit"] is True
+    assert preview.json()["total"] == 2
+    assert preview.json()["rows"][0]["criteria_id"] == criterion["id"]
+    assert preview.json()["rows"][0]["target_value"] == "80"
+    assert client.get(f"{API}/quality/kpis?criteria_id={criterion['id']}", headers=headers).json() == []
+
+    committed = client.post(f"{API}/quality/kpis/import-commit", headers=headers,
+                            data={"standard_id": str(standard["id"])}, files=upload)
+    assert committed.status_code == 200, committed.text
+    assert committed.json()["committed"] is True
+    assert committed.json()["created"] == 2
+    saved = client.get(f"{API}/quality/kpis?criteria_id={criterion['id']}", headers=headers)
+    assert saved.status_code == 200
+    assert len(saved.json()) == 2
+    assert {item["name"] for item in saved.json()} == {"مؤشر أول", "مؤشر ثان"}
+
+
+def test_kpi_bulk_import_rejects_unknown_criterion_and_duplicates(client, make_user, university_id, world):
+    headers = auth(client, make_user("quality_officer", faculty_id=world["faculty_id"]))
+    suffix = code()
+    framework = client.post(f"{API}/quality/frameworks", headers=headers, json={
+        "university_id": university_id, "name": f"T_QUALITY_{suffix}"
+    }).json()
+    standard = client.post(f"{API}/quality/standards", headers=headers, json={
+        "framework_id": framework["id"], "code": suffix, "name": "معيار تحقق"
+    }).json()
+    criterion = client.post(f"{API}/quality/criteria", headers=headers, json={
+        "standard_id": standard["id"], "code": f"{suffix}-C1", "name": "عنصر تجريبي"
+    }).json()
+
+    payload = _kpi_xlsx([
+        [criterion["code"], "مؤشر مكرر", None, None, None, None, None],
+        [criterion["code"], "مؤشر مكرر", None, None, None, None, None],
+        ["UNKNOWN-CODE", "مؤشر آخر", None, None, None, None, None],
+    ])
+    response = client.post(f"{API}/quality/kpis/import-preview", headers=headers,
+                            data={"standard_id": str(standard["id"])},
+                            files={"file": ("kpis.xlsx", payload,
+                                   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert response.status_code == 200, response.text
+    assert response.json()["can_commit"] is False
+    assert len(response.json()["errors"]) == 2
+    assert client.get(f"{API}/quality/kpis?criteria_id={criterion['id']}", headers=headers).json() == []
+
+
+def test_kpi_bulk_import_validates_numeric_target_precision(client, make_user, university_id, world):
+    headers = auth(client, make_user("quality_officer", faculty_id=world["faculty_id"]))
+    suffix = code()
+    framework = client.post(f"{API}/quality/frameworks", headers=headers, json={
+        "university_id": university_id, "name": f"T_QUALITY_{suffix}"
+    }).json()
+    standard = client.post(f"{API}/quality/standards", headers=headers, json={
+        "framework_id": framework["id"], "code": suffix, "name": "معيار حدود المستهدف"
+    }).json()
+    criterion = client.post(f"{API}/quality/criteria", headers=headers, json={
+        "standard_id": standard["id"], "code": f"{suffix}-C1", "name": "عنصر تجريبي"
+    }).json()
+
+    payload = _kpi_xlsx([
+        [criterion["code"], "مستهدف عند الحد الأقصى", None, None, "درجة", 9999999999.99, "سنوي"],
+        [criterion["code"], "مستهدف يتجاوز الحد الأقصى", None, None, "درجة", 10000000000, "سنوي"],
+    ])
+    response = client.post(f"{API}/quality/kpis/import-preview", headers=headers,
+                           data={"standard_id": str(standard["id"])},
+                           files={"file": ("kpis.xlsx", payload,
+                                  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["can_commit"] is False
+    assert result["total"] == 2
+    assert result["valid"] == 1
+    assert len(result["errors"]) == 1
+    assert "القيمة المستهدفة" in result["errors"][0]["errors"][0]
+    assert result["rows"][0]["target_value"] == "9999999999.99"
+    assert client.get(f"{API}/quality/kpis?criteria_id={criterion['id']}", headers=headers).json() == []
