@@ -699,3 +699,33 @@ body {
   align-items: center;
   gap: 8px;
 }
+
+
+/* ---------- survey list actions ---------- */
+.survey-public-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #ffffff;
+  font: inherit;
+  font-size: .88rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.survey-public-link svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.survey-public-link:hover { color: #c9dcff; }
+.survey-status-toggle--close {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, .5);
+}
+.survey-status-toggle--close:hover:not(:disabled) {
+  color: #ffffff;
+  background: #dc4545;
+  border-color: #dc4545;
+}
