@@ -120,6 +120,11 @@ export default function UserManagement() {
     if (!role_code || role_code === target.role_codes[0]) return;
     const current = target.roles[0] || {};
     let student_code = null, employee_code = null;
+    let university_id = current.university_id || null;
+    if (!university_id) {
+      university_id = Number(window.prompt("أدخل رقم الجامعة المطلوبة") || 0) || null;
+      if (!university_id) return;
+    }
     let faculty_id = current.faculty_id || null;
     let department_id = current.department_id || null;
     let program_id = current.program_id || null;
@@ -142,7 +147,7 @@ export default function UserManagement() {
     }
     try {
       await api.updateUserRole(target.id, {
-        role_code, university_id: current.university_id,
+        role_code, university_id,
         faculty_id, department_id, program_id, student_code, employee_code,
       });
       setMessage("تم تحديث دور المستخدم."); await load();
