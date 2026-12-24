@@ -222,13 +222,13 @@ export default function UserManagement() {
             <label>الجامعة<select required value={form.university_id} onChange={(e) => update("university_id", e.target.value)}>
               <option value="">اختر الجامعة</option>{universities.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
             </select></label>
-            <label>الكلية<select value={form.faculty_id} onChange={(e) => update("faculty_id", e.target.value)}>
+            <label>الكلية<select required={["faculty_member", "dean", "vice_dean", "quality_officer"].includes(form.role_code)} value={form.faculty_id} onChange={(e) => update("faculty_id", e.target.value)}>
               <option value="">اختر الكلية</option>{facultyOptions.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
             </select></label>
-            <label>القسم<select value={form.department_id} onChange={(e) => update("department_id", e.target.value)}>
+            <label>القسم<select required={form.role_code === "dept_head"} value={form.department_id} onChange={(e) => update("department_id", e.target.value)}>
               <option value="">اختر القسم</option>{departmentOptions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select></label>
-            <label>البرنامج<select value={form.program_id} onChange={(e) => update("program_id", e.target.value)}>
+            <label>البرنامج<select required={form.role_code === "student"} value={form.program_id} onChange={(e) => update("program_id", e.target.value)}>
               <option value="">اختر البرنامج</option>{programOptions.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select></label>
             {form.role_code === "student" && <label>كود الطالب<input required maxLength={50} value={form.student_code} onChange={(e) => update("student_code", e.target.value)} /></label>}
