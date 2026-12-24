@@ -91,7 +91,9 @@ def _assert_scope(context: dict, scope: dict) -> None:
 def _target(db: Session, user_id: int, actor: Users, context: dict) -> Users:
     if user_id == actor.id:
         raise AccountManagementError("cannot_manage_self", 403)
-    user = db.get(Users, user_id)
+    user = db.scalars(
+        select(Users).where(Users.id == user_id).with_for_update()
+    ).first()
     if user is None:
         raise AccountManagementError("user_not_found", 404)
     assignments = db.execute(
@@ -430,7 +432,7 @@ def cancel_user_invitation(db: Session, *, actor: Users, context: dict,
     invitation = db.scalars(select(UserInvitations).where(
         UserInvitations.id == invitation_id, UserInvitations.user_id == user.id,
         UserInvitations.accepted_at.is_(None), UserInvitations.revoked_at.is_(None),
-    )).first()
+    ).with_for_update()).first()
     if invitation is None:
         raise AccountManagementError("pending_invitation_not_found", 404)
     invitation.revoked_at = datetime.now(timezone.utc)
@@ -442,15 +444,23 @@ def accept_user_invitation(db: Session, *, token: str, password: str) -> None:
     if len(password.encode("utf-8")) > 72:
         raise AccountManagementError("password_too_long_bytes")
     token_hash = hashlib.sha256(token.encode()).hexdigest()
+    candidate_user_id = db.scalar(select(UserInvitations.user_id).where(
+        UserInvitations.token_hash == token_hash
+    ))
+    if candidate_user_id is None:
+        raise AccountManagementError("invalid_or_expired_invitation", 400)
+    user = db.scalars(
+        select(Users).where(Users.id == candidate_user_id).with_for_update()
+    ).first()
+    if user is None or user.is_active:
+        raise AccountManagementError("invalid_or_expired_invitation", 400)
     invitation = db.scalars(select(UserInvitations).where(
         UserInvitations.token_hash == token_hash,
+        UserInvitations.user_id == user.id,
         UserInvitations.accepted_at.is_(None), UserInvitations.revoked_at.is_(None),
         UserInvitations.expires_at > datetime.now(timezone.utc),
     ).with_for_update()).first()
     if invitation is None:
-        raise AccountManagementError("invalid_or_expired_invitation", 400)
-    user = db.get(Users, invitation.user_id)
-    if user is None or user.is_active:
         raise AccountManagementError("invalid_or_expired_invitation", 400)
     user.password_hash = hash_password(password)
     user.is_active = True
