@@ -1,28 +1,69 @@
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import require_permission
+from app.api.deps import require_user_management_access
 from app.core.database import get_db
 from app.core.security import MAX_PASSWORD_BYTES
 from app.models import Roles, Users
-from app.services.users import UserServiceError, create_user, get_user_roles
+from app.services.account_management import (
+    AccountManagementError, accept_user_invitation, cancel_user_invitation,
+    change_user_role, create_invited_user, grant_user_management_delegation,
+    list_managed_users, list_quality_officer_assignments,
+    list_user_management_delegations, resend_user_invitation,
+    revoke_user_management_delegation, set_user_active, update_basic_details,
+)
+from app.services.users import get_user_roles
+
 
 router = APIRouter(tags=["users"])
+MANAGEABLE_ROLE_CODES = {"student", "faculty_member", "dept_head"}
 
 
-class UserCreate(BaseModel):
+class InvitationCreate(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=8, max_length=MAX_PASSWORD_BYTES)
     first_name: str = Field(min_length=1, max_length=100)
     last_name: str = Field(min_length=1, max_length=100)
-    phone: str | None = None
+    phone: str | None = Field(default=None, max_length=30)
     role_code: str
     university_id: int
     faculty_id: int | None = None
     department_id: int | None = None
     program_id: int | None = None
+    student_code: str | None = Field(default=None, max_length=50)
+    employee_code: str | None = Field(default=None, max_length=50)
+
+
+class UserPatch(BaseModel):
+    first_name: str | None = Field(default=None, min_length=1, max_length=100)
+    last_name: str | None = Field(default=None, min_length=1, max_length=100)
+    phone: str | None = Field(default=None, max_length=30)
+
+
+class UserStatusPatch(BaseModel):
+    is_active: bool
+
+
+class UserRolePatch(BaseModel):
+    role_code: str
+    university_id: int
+    faculty_id: int | None = None
+    department_id: int | None = None
+    program_id: int | None = None
+    student_code: str | None = Field(default=None, max_length=50)
+    employee_code: str | None = Field(default=None, max_length=50)
+
+
+class InvitationAccept(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+    password: str = Field(min_length=8, max_length=MAX_PASSWORD_BYTES)
+
+
+class DelegationCreate(BaseModel):
+    user_role_id: int
 
 
 class UserOut(BaseModel):
@@ -30,42 +71,172 @@ class UserOut(BaseModel):
     email: str
     first_name: str
     last_name: str
+    phone: str | None
     is_active: bool
+    is_verified: bool
     role_codes: list[str]
+    roles: list[dict]
 
 
-class RoleListOut(BaseModel):
+class RoleOut(BaseModel):
     code: str
     name: str
     scope_level: str
     description: str | None = None
 
 
-def _user_out(db: Session, u: Users) -> UserOut:
-    return UserOut(id=u.id, email=u.email, first_name=u.first_name, last_name=u.last_name,
-                   is_active=u.is_active, role_codes=[r["code"] for r in get_user_roles(db, u.id)])
+class DelegationOut(BaseModel):
+    id: int
+    user_role_id: int
+    granted_by: int
+    is_active: bool
+    created_at: datetime
+    revoked_at: datetime | None = None
+    user_id: int
+    email: str
+    name: str
+    university_id: int
+    faculty_id: int
 
 
-@router.get("/roles", response_model=list[RoleListOut])
-def list_roles(db: Session = Depends(get_db), _=Depends(require_permission("user.manage"))):
-    return db.scalars(select(Roles).where(Roles.university_id.is_(None)).order_by(Roles.id)).all()
+def _raise(exc: AccountManagementError):
+    raise HTTPException(exc.status_code, exc.code)
+
+
+def _user_out(db: Session, user: Users) -> UserOut:
+    roles = get_user_roles(db, user.id)
+    return UserOut(
+        id=user.id, email=user.email, first_name=user.first_name, last_name=user.last_name,
+        phone=user.phone, is_active=user.is_active, is_verified=user.is_verified,
+        role_codes=[r["code"] for r in roles], roles=roles,
+    )
+
+
+@router.get("/roles", response_model=list[RoleOut])
+def list_roles(db: Session = Depends(get_db), access: dict = Depends(require_user_management_access())):
+    stmt = select(Roles).where(Roles.university_id.is_(None))
+    if not access["is_super_admin"]:
+        stmt = stmt.where(Roles.code.in_(MANAGEABLE_ROLE_CODES))
+    return db.scalars(stmt.order_by(Roles.id)).all()
 
 
 @router.get("/users", response_model=list[UserOut])
-def list_users(db: Session = Depends(get_db), _=Depends(require_permission("user.manage"))):
-    users = db.scalars(select(Users).order_by(Users.id)).all()
-    return [_user_out(db, u) for u in users]
+def list_users(db: Session = Depends(get_db), access: dict = Depends(require_user_management_access())):
+    return [_user_out(db, u) for u in list_managed_users(db, access)]
 
 
 @router.post("/users", response_model=UserOut, status_code=status.HTTP_201_CREATED)
-def create_user_endpoint(
-    data: UserCreate,
-    db: Session = Depends(get_db),
-    admin: Users = Depends(require_permission("user.manage")),
-):
+def invite_user(data: InvitationCreate, db: Session = Depends(get_db),
+                access: dict = Depends(require_user_management_access())):
     try:
-        user = create_user(db, assigned_by=admin.id, **data.model_dump())
-    except UserServiceError as e:
-        code = status.HTTP_409_CONFLICT if e.code == "email_taken" else 422
-        raise HTTPException(code, e.code)
+        user = create_invited_user(db, actor=access["user"], context=access, **data.model_dump())
+    except AccountManagementError as exc:
+        _raise(exc)
     return _user_out(db, user)
+
+
+@router.patch("/users/{user_id}", response_model=UserOut)
+def update_user(user_id: int, data: UserPatch, db: Session = Depends(get_db),
+                access: dict = Depends(require_user_management_access())):
+    try:
+        user = update_basic_details(
+            db, actor=access["user"], context=access, user_id=user_id,
+            changes=data.model_dump(exclude_unset=True),
+        )
+    except AccountManagementError as exc:
+        _raise(exc)
+    return _user_out(db, user)
+
+
+@router.patch("/users/{user_id}/status", response_model=UserOut)
+def update_user_status(user_id: int, data: UserStatusPatch, db: Session = Depends(get_db),
+                       access: dict = Depends(require_user_management_access())):
+    try:
+        user = set_user_active(
+            db, actor=access["user"], context=access, user_id=user_id, is_active=data.is_active
+        )
+    except AccountManagementError as exc:
+        _raise(exc)
+    return _user_out(db, user)
+
+
+@router.patch("/users/{user_id}/role", response_model=UserOut)
+def update_user_role(user_id: int, data: UserRolePatch, db: Session = Depends(get_db),
+                     access: dict = Depends(require_user_management_access())):
+    try:
+        user = change_user_role(
+            db, actor=access["user"], context=access, user_id=user_id, **data.model_dump()
+        )
+    except AccountManagementError as exc:
+        _raise(exc)
+    return _user_out(db, user)
+
+
+@router.post("/users/{user_id}/invitations/resend", status_code=status.HTTP_202_ACCEPTED)
+def resend_invitation(user_id: int, db: Session = Depends(get_db),
+                      access: dict = Depends(require_user_management_access())):
+    try:
+        resend_user_invitation(db, actor=access["user"], context=access, user_id=user_id)
+    except AccountManagementError as exc:
+        _raise(exc)
+    return {"status": "invitation_resent"}
+
+
+@router.delete("/users/{user_id}/invitations/{invitation_id}", status_code=status.HTTP_204_NO_CONTENT)
+def cancel_invitation(user_id: int, invitation_id: int, db: Session = Depends(get_db),
+                      access: dict = Depends(require_user_management_access())):
+    try:
+        cancel_user_invitation(
+            db, actor=access["user"], context=access, user_id=user_id, invitation_id=invitation_id
+        )
+    except AccountManagementError as exc:
+        _raise(exc)
+
+
+@router.post("/users/invitations/accept", status_code=status.HTTP_204_NO_CONTENT)
+def accept_invitation(data: InvitationAccept, db: Session = Depends(get_db)):
+    try:
+        accept_user_invitation(db, token=data.token, password=data.password)
+    except AccountManagementError as exc:
+        _raise(exc)
+
+
+@router.get("/user-management/quality-officers")
+def quality_officers(db: Session = Depends(get_db),
+                     access: dict = Depends(require_user_management_access())):
+    if not access["is_super_admin"]:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "super_admin_required")
+    return list_quality_officer_assignments(db)
+
+
+@router.get("/user-management/delegations", response_model=list[DelegationOut])
+def delegations(db: Session = Depends(get_db),
+                access: dict = Depends(require_user_management_access())):
+    if not access["is_super_admin"]:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "super_admin_required")
+    return list_user_management_delegations(db)
+
+
+@router.post("/user-management/delegations", status_code=status.HTTP_201_CREATED)
+def grant_delegation(data: DelegationCreate, db: Session = Depends(get_db),
+                     access: dict = Depends(require_user_management_access())):
+    if not access["is_super_admin"]:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "super_admin_required")
+    try:
+        row = grant_user_management_delegation(
+            db, actor=access["user"], user_role_id=data.user_role_id
+        )
+    except AccountManagementError as exc:
+        _raise(exc)
+    return {"id": row.id, "user_role_id": row.user_role_id, "is_active": row.is_active}
+
+
+@router.delete("/user-management/delegations/{delegation_id}", status_code=status.HTTP_204_NO_CONTENT)
+def revoke_delegation(delegation_id: int, db: Session = Depends(get_db),
+                      access: dict = Depends(require_user_management_access())):
+    if not access["is_super_admin"]:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "super_admin_required")
+    try:
+        revoke_user_management_delegation(db, actor=access["user"], delegation_id=delegation_id)
+    except AccountManagementError as exc:
+        _raise(exc)
