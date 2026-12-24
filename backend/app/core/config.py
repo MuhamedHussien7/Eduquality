@@ -1,4 +1,3 @@
-
 from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -20,6 +19,11 @@ class Settings(BaseSettings):
     google_client_id: str = ""
     google_client_secret: str = ""
     google_redirect_uri: str = "http://localhost:8000/api/v1/auth/google/callback"
+
+    resend_api_key: str = ""
+    resend_from_email: str = ""
+    frontend_base_url: str = "http://localhost:5173"
+    invitation_ttl_hours: int = 24
 
     @property
     def database_url(self) -> str:
