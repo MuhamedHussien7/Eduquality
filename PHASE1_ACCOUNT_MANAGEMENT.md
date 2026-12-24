@@ -11,7 +11,8 @@
 - Invitation tokens are generated with a cryptographically secure random source; only SHA-256 hashes are stored.
 - Invitations expire after the configured number of hours and can be resent or cancelled. Resending revokes the prior pending invitation; deactivating an account also revokes any pending invitation so an old link cannot reactivate the account.
 - Account edits, status changes, role changes, invitation actions, and delegation actions are written to `audit_logs`.
-- Hard-delete account endpoints are not provided.
+- Hard-delete account endpoints are not provided. Role changes update the existing role assignment in place; student and faculty-member profile rows are retained so linked academic history is not cascaded away.
+- Account and invitation state transitions lock the target account row; invitation acceptance and cancellation also serialize on the invitation row to reduce races between activation, deactivation, resend, and cancellation.
 - The system prevents deactivating or demoting the last active system-level `super_admin`.
 
 ## Allowed roles for delegated managers
