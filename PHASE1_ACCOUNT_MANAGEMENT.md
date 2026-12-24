@@ -12,6 +12,7 @@
 - Invitations expire after the configured number of hours and can be resent or cancelled. Resending revokes the prior pending invitation.
 - Account edits, status changes, role changes, invitation actions, and delegation actions are written to `audit_logs`.
 - Hard-delete account endpoints are not provided.
+- The system prevents deactivating or demoting the last active system-level `super_admin`.
 
 ## Allowed roles for delegated managers
 
@@ -35,6 +36,7 @@ Do not commit `.env` or place the API key in frontend code. Until the Resend key
 ## Main API routes
 
 - `GET /api/v1/roles`
+- `GET /api/v1/user-management/academic-options` — returns only the academic hierarchy available to the current manager.
 - `GET /api/v1/users`
 - `POST /api/v1/users` — create inactive account and send invitation
 - `PATCH /api/v1/users/{user_id}` — update basic details
