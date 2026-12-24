@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, org } from "../api.js";
+import { useAuth } from "../AuthContext.jsx";
 
 const emptyForm = {
   email: "", first_name: "", last_name: "", phone: "", role_code: "student",
@@ -8,19 +9,22 @@ const emptyForm = {
 };
 
 export default function UserManagement() {
+  const { user: currentUser } = useAuth();
+  const isSuperAdmin = currentUser?.roles?.some((role) => role.code === "super_admin") ?? false;
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
   const [universities, setUniversities] = useState([]);
   const [faculties, setFaculties] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [programs, setPrograms] = useState([]);
+  const [officers, setOfficers] = useState([]);
+  const [delegations, setDelegations] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  const selectedRole = roles.find((r) => r.code === form.role_code);
   const facultyOptions = useMemo(
     () => faculties.filter((f) => !form.university_id || String(f.university_id) === String(form.university_id)),
     [faculties, form.university_id]
@@ -35,8 +39,7 @@ export default function UserManagement() {
   );
 
   const load = async () => {
-    setLoading(true);
-    setError("");
+    setLoading(true); setError("");
     try {
       const [u, r, unis, fs, ds, ps] = await Promise.all([
         api.managedUsers(), api.managedRoles(), api.universities(),
@@ -44,11 +47,13 @@ export default function UserManagement() {
       ]);
       setUsers(u); setRoles(r); setUniversities(unis);
       setFaculties(fs); setDepartments(ds); setPrograms(ps);
+      if (isSuperAdmin) {
+        const [qs, ds2] = await Promise.all([api.qualityOfficers(), api.delegations()]);
+        setOfficers(qs); setDelegations(ds2);
+      }
     } catch (err) {
       setError(err.detail || "تعذر تحميل بيانات إدارة الحسابات.");
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   };
 
   useEffect(() => { load(); }, []);
@@ -58,100 +63,149 @@ export default function UserManagement() {
     if (key === "university_id") next.faculty_id = next.department_id = next.program_id = "";
     if (key === "faculty_id") next.department_id = next.program_id = "";
     if (key === "department_id") next.program_id = "";
-    if (key === "role_code") {
-      next.student_code = "";
-      next.employee_code = "";
-    }
+    if (key === "role_code") { next.student_code = ""; next.employee_code = ""; }
     return next;
   });
 
   const submit = async (event) => {
-    event.preventDefault();
-    setBusy(true); setError(""); setMessage("");
+    event.preventDefault(); setBusy(true); setError(""); setMessage("");
     try {
       const payload = {
-        ...form,
-        university_id: Number(form.university_id),
+        ...form, university_id: Number(form.university_id),
         faculty_id: form.faculty_id ? Number(form.faculty_id) : null,
         department_id: form.department_id ? Number(form.department_id) : null,
         program_id: form.program_id ? Number(form.program_id) : null,
-        phone: form.phone || null,
-        student_code: form.student_code || null,
+        phone: form.phone || null, student_code: form.student_code || null,
         employee_code: form.employee_code || null,
       };
       await api.inviteUser(payload);
       setForm(emptyForm);
       setMessage("تم إنشاء الحساب وإرسال دعوة التفعيل عبر البريد الإلكتروني.");
       await load();
-    } catch (err) {
-      setError(err.detail || "تعذر إنشاء الدعوة.");
-    } finally {
-      setBusy(false);
+    } catch (err) { setError(err.detail || "تعذر إنشاء الدعوة."); }
+    finally { setBusy(false); }
+  };
+
+  const changeStatus = async (target) => {
+    setError(""); setMessage("");
+    try { await api.setUserStatus(target.id, !target.is_active); await load(); }
+    catch (err) { setError(err.detail || "تعذر تحديث حالة الحساب."); }
+  };
+
+  const resend = async (target) => {
+    setError(""); setMessage("");
+    try { await api.resendInvitation(target.id); setMessage("تم إرسال دعوة جديدة وإلغاء الرابط السابق."); }
+    catch (err) { setError(err.detail || "تعذر إعادة إرسال الدعوة."); }
+  };
+
+  const editBasic = async (target) => {
+    const first_name = window.prompt("الاسم الأول", target.first_name);
+    if (first_name === null) return;
+    const last_name = window.prompt("اسم العائلة", target.last_name);
+    if (last_name === null) return;
+    const phone = window.prompt("رقم الهاتف", target.phone || "");
+    if (phone === null) return;
+    try {
+      await api.updateUser(target.id, { first_name, last_name, phone: phone || null });
+      setMessage("تم تحديث بيانات المستخدم."); await load();
+    } catch (err) { setError(err.detail || "تعذر تحديث بيانات المستخدم."); }
+  };
+
+  const changeRole = async (target, role_code) => {
+    if (!role_code || role_code === target.role_codes[0]) return;
+    const current = target.roles[0] || {};
+    let student_code = null, employee_code = null;
+    if (role_code === "student") {
+      student_code = window.prompt("أدخل كود الطالب");
+      if (!student_code) return;
     }
+    if (role_code === "faculty_member") {
+      employee_code = window.prompt("أدخل الكود الوظيفي");
+      if (!employee_code) return;
+    }
+    try {
+      await api.updateUserRole(target.id, {
+        role_code, university_id: current.university_id,
+        faculty_id: current.faculty_id, department_id: current.department_id,
+        program_id: current.program_id, student_code, employee_code,
+      });
+      setMessage("تم تحديث دور المستخدم."); await load();
+    } catch (err) { setError(err.detail || "تعذر تغيير دور المستخدم."); }
   };
 
-  const changeStatus = async (user) => {
-    setError(""); setMessage("");
-    try {
-      await api.setUserStatus(user.id, !user.is_active);
-      await load();
-    } catch (err) { setError(err.detail || "تعذر تحديث حالة الحساب."); }
+  const grant = async (user_role_id) => {
+    try { await api.grantDelegation(user_role_id); setMessage("تم منح صلاحية إدارة الحسابات."); await load(); }
+    catch (err) { setError(err.detail || "تعذر منح التفويض."); }
   };
 
-  const resend = async (user) => {
-    setError(""); setMessage("");
-    try {
-      await api.resendInvitation(user.id);
-      setMessage("تم إرسال دعوة جديدة وإلغاء الرابط السابق.");
-    } catch (err) { setError(err.detail || "تعذر إعادة إرسال الدعوة."); }
+  const revoke = async (id) => {
+    try { await api.revokeDelegation(id); setMessage("تم إلغاء التفويض مع الاحتفاظ بسجله."); await load(); }
+    catch (err) { setError(err.detail || "تعذر إلغاء التفويض."); }
   };
+
+  const activeByAssignment = new Map(delegations.filter((d) => d.is_active).map((d) => [d.user_role_id, d]));
 
   return (
     <main className="main main--wide">
-      <div className="page-heading">
-        <div><p className="eyebrow">إدارة الوصول</p><h1>إدارة الحسابات</h1>
-          <p className="muted">إنشاء الحسابات بالدعوات وإدارة المستخدمين داخل النطاق المصرح به.</p></div>
-      </div>
+      <div className="page-heading"><div><p className="eyebrow">إدارة الوصول</p><h1>إدارة الحسابات</h1>
+        <p className="muted">إنشاء الحسابات بالدعوات وإدارة المستخدمين داخل النطاق المصرح به.</p></div></div>
       {error && <div className="notice notice--error" role="alert">{error}</div>}
       {message && <div className="notice notice--success" role="status">{message}</div>}
+
+      {isSuperAdmin && <section className="card" style={{ padding: 22, marginBottom: 20 }}>
+        <h2>تفويض صلاحية إدارة الحسابات</h2>
+        <p className="muted">يمنح Super Admin التفويض لمسؤول الجودة على مستوى كليته فقط. يمكن إلغاء التفويض في أي وقت مع الاحتفاظ بسجل التدقيق.</p>
+        <div className="table-wrap"><table className="data-table">
+          <thead><tr><th>مسؤول الجودة</th><th>الجامعة</th><th>الكلية</th><th>التفويض</th><th>الإجراء</th></tr></thead>
+          <tbody>{officers.map((officer) => {
+            const active = activeByAssignment.get(officer.user_role_id);
+            const faculty = faculties.find((f) => f.id === officer.faculty_id);
+            const university = universities.find((u) => u.id === officer.university_id);
+            return <tr key={officer.user_role_id}>
+              <td>{officer.name}<small>{officer.email}</small></td>
+              <td>{university?.name || officer.university_id}</td>
+              <td>{faculty?.name || officer.faculty_id}</td>
+              <td>{active ? "مفعل" : "غير مفعل"}</td>
+              <td>{active
+                ? <button className="btn btn--small btn--danger" onClick={() => revoke(active.id)}>إلغاء التفويض</button>
+                : <button className="btn btn--small" onClick={() => grant(officer.user_role_id)}>منح التفويض</button>}
+              </td>
+            </tr>;
+          })}</tbody>
+        </table></div>
+        <h3 style={{ marginTop: 22 }}>سجل التفويضات</h3>
+        <div className="table-wrap"><table className="data-table">
+          <thead><tr><th>المستخدم</th><th>الحالة</th><th>تاريخ المنح</th><th>تاريخ الإلغاء</th></tr></thead>
+          <tbody>{delegations.map((d) => <tr key={d.id}>
+            <td>{d.name} <small>{d.email}</small></td><td>{d.is_active ? "مفعل" : "ملغى"}</td>
+            <td>{new Date(d.created_at).toLocaleString()}</td><td>{d.revoked_at ? new Date(d.revoked_at).toLocaleString() : "—"}</td>
+          </tr>)}</tbody>
+        </table></div>
+      </section>}
 
       <section className="card" style={{ padding: 22, marginBottom: 20 }}>
         <h2>دعوة مستخدم جديد</h2>
         <form className="form-grid" onSubmit={submit}>
           <div className="grid grid--2">
             <label>البريد الإلكتروني<input type="email" required value={form.email} onChange={(e) => update("email", e.target.value)} /></label>
-            <label>الدور
-              <select value={form.role_code} onChange={(e) => update("role_code", e.target.value)}>
-                {roles.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
-              </select>
-            </label>
+            <label>الدور<select value={form.role_code} onChange={(e) => update("role_code", e.target.value)}>
+              {roles.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
+            </select></label>
             <label>الاسم الأول<input required maxLength={100} value={form.first_name} onChange={(e) => update("first_name", e.target.value)} /></label>
             <label>اسم العائلة<input required maxLength={100} value={form.last_name} onChange={(e) => update("last_name", e.target.value)} /></label>
             <label>رقم الهاتف<input maxLength={30} value={form.phone} onChange={(e) => update("phone", e.target.value)} /></label>
-            <label>الجامعة
-              <select required value={form.university_id} onChange={(e) => update("university_id", e.target.value)}>
-                <option value="">اختر الجامعة</option>
-                {universities.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-              </select>
-            </label>
-            <label>الكلية
-              <select value={form.faculty_id} onChange={(e) => update("faculty_id", e.target.value)}>
-                <option value="">اختر الكلية</option>
-                {facultyOptions.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-              </select>
-            </label>
-            <label>القسم
-              <select value={form.department_id} onChange={(e) => update("department_id", e.target.value)}>
-                <option value="">اختر القسم</option>
-                {departmentOptions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-              </select>
-            </label>
-            <label>البرنامج
-              <select value={form.program_id} onChange={(e) => update("program_id", e.target.value)}>
-                <option value="">اختر البرنامج</option>
-                {programOptions.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-            </label>
+            <label>الجامعة<select required value={form.university_id} onChange={(e) => update("university_id", e.target.value)}>
+              <option value="">اختر الجامعة</option>{universities.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+            </select></label>
+            <label>الكلية<select value={form.faculty_id} onChange={(e) => update("faculty_id", e.target.value)}>
+              <option value="">اختر الكلية</option>{facultyOptions.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+            </select></label>
+            <label>القسم<select value={form.department_id} onChange={(e) => update("department_id", e.target.value)}>
+              <option value="">اختر القسم</option>{departmentOptions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select></label>
+            <label>البرنامج<select value={form.program_id} onChange={(e) => update("program_id", e.target.value)}>
+              <option value="">اختر البرنامج</option>{programOptions.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select></label>
             {form.role_code === "student" && <label>كود الطالب<input required maxLength={50} value={form.student_code} onChange={(e) => update("student_code", e.target.value)} /></label>}
             {form.role_code === "faculty_member" && <label>الكود الوظيفي<input required maxLength={50} value={form.employee_code} onChange={(e) => update("employee_code", e.target.value)} /></label>}
           </div>
@@ -162,20 +216,22 @@ export default function UserManagement() {
 
       <section className="card" style={{ padding: 22 }}>
         <div className="section-heading"><h2>الحسابات</h2><button className="btn btn--ghost btn--small" onClick={load}>تحديث</button></div>
-        {loading ? <p className="muted">جارٍ تحميل الحسابات…</p> : (
-          <div className="table-wrap"><table className="data-table">
-            <thead><tr><th>المستخدم</th><th>البريد</th><th>الأدوار</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+        {loading ? <p className="muted">جارٍ تحميل الحسابات…</p> : <div className="table-wrap">
+          <table className="data-table"><thead><tr><th>المستخدم</th><th>البريد</th><th>الأدوار</th><th>الحالة</th><th>إجراءات</th></tr></thead>
             <tbody>{users.map((u) => <tr key={u.id}>
-              <td>{u.first_name} {u.last_name}</td><td>{u.email}</td>
-              <td>{u.role_codes.join("، ")}</td>
+              <td>{u.first_name} {u.last_name}</td><td>{u.email}</td><td>{u.role_codes.join("، ")}</td>
               <td>{u.is_active ? "نشط" : "بانتظار التفعيل"}</td>
               <td className="actions">
+                <button className="btn btn--small btn--ghost" onClick={() => editBasic(u)}>تعديل البيانات</button>
+                <select aria-label="تغيير الدور" defaultValue="" onChange={(e) => changeRole(u, e.target.value)}>
+                  <option value="">تغيير الدور</option>{roles.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
+                </select>
                 {!u.is_active && <button className="btn btn--small btn--ghost" onClick={() => resend(u)}>إعادة إرسال الدعوة</button>}
                 <button className="btn btn--small btn--ghost" onClick={() => changeStatus(u)}>{u.is_active ? "تعطيل" : "تفعيل"}</button>
               </td>
             </tr>)}</tbody>
-          </table></div>
-        )}
+          </table>
+        </div>}
       </section>
     </main>
   );
