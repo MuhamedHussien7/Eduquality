@@ -329,3 +329,73 @@ def test_deactivating_pending_invitation_revokes_acceptance(client, make_user, w
     finally:
         _remove_invited_account(email)
 
+def test_resending_invitation_invalidates_previous_token(client, make_user, world, university_id, monkeypatch):
+    admin_headers = auth(client, make_user("super_admin"))
+    delivered = []
+    monkeypatch.setattr(
+        "app.services.account_management.send_invitation_email",
+        lambda **kwargs: delivered.append(kwargs),
+    )
+    email = "resend.invitation@example.com"
+    try:
+        created = client.post("/api/v1/users", headers=admin_headers, json={
+            "email": email, "first_name": "Resend", "last_name": "Invite",
+            "role_code": "dept_head", "university_id": university_id,
+            "faculty_id": world["faculty_id"], "department_id": world["department_id"],
+        })
+        assert created.status_code == 201
+        user_id = created.json()["id"]
+        first_token = parse_qs(urlparse(delivered[-1]["invitation_url"]).query)["token"][0]
+
+        resent = client.post(
+            f"/api/v1/users/{user_id}/invitations/resend", headers=admin_headers
+        )
+        assert resent.status_code == 202
+        second_token = parse_qs(urlparse(delivered[-1]["invitation_url"]).query)["token"][0]
+        assert first_token != second_token
+
+        assert client.post("/api/v1/users/invitations/accept", json={
+            "token": first_token, "password": "SecureTestPassword123",
+        }).status_code == 400
+        assert client.post("/api/v1/users/invitations/accept", json={
+            "token": second_token, "password": "SecureTestPassword123",
+        }).status_code == 204
+    finally:
+        _remove_invited_account(email)
+
+
+def test_cancelling_invitation_prevents_acceptance(client, make_user, world, university_id, monkeypatch):
+    admin_headers = auth(client, make_user("super_admin"))
+    delivered = {}
+    monkeypatch.setattr(
+        "app.services.account_management.send_invitation_email",
+        lambda **kwargs: delivered.update(kwargs),
+    )
+    email = "cancel.invitation@example.com"
+    try:
+        created = client.post("/api/v1/users", headers=admin_headers, json={
+            "email": email, "first_name": "Cancel", "last_name": "Invite",
+            "role_code": "dept_head", "university_id": university_id,
+            "faculty_id": world["faculty_id"], "department_id": world["department_id"],
+        })
+        assert created.status_code == 201
+        token = parse_qs(urlparse(delivered["invitation_url"]).query)["token"][0]
+        invitation_id = created.json()["pending_invitation_id"]
+        user_id = created.json()["id"]
+
+        cancelled = client.delete(
+            f"/api/v1/users/{user_id}/invitations/{invitation_id}",
+            headers=admin_headers,
+        )
+        assert cancelled.status_code == 204
+        accepted = client.post("/api/v1/users/invitations/accept", json={
+            "token": token, "password": "SecureTestPassword123",
+        })
+        assert accepted.status_code == 400
+        with SessionLocal() as db:
+            user = db.get(Users, user_id)
+            assert user.is_active is False
+            assert user.is_verified is False
+    finally:
+        _remove_invited_account(email)
+
