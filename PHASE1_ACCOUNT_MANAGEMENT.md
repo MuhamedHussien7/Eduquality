@@ -9,7 +9,7 @@
 - `super_admin` retains system-wide account administration.
 - Account creation uses invitations. New accounts remain inactive and unverified until the recipient sets a password through the single-use invitation URL.
 - Invitation tokens are generated with a cryptographically secure random source; only SHA-256 hashes are stored.
-- Invitations expire after the configured number of hours and can be resent or cancelled. Resending revokes the prior pending invitation.
+- Invitations expire after the configured number of hours and can be resent or cancelled. Resending revokes the prior pending invitation; deactivating an account also revokes any pending invitation so an old link cannot reactivate the account.
 - Account edits, status changes, role changes, invitation actions, and delegation actions are written to `audit_logs`.
 - Hard-delete account endpoints are not provided.
 - The system prevents deactivating or demoting the last active system-level `super_admin`.
