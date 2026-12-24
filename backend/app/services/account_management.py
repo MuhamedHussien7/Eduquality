@@ -228,6 +228,22 @@ def set_user_active(db: Session, *, actor: Users, context: dict,
             ).scalar_one()
             if active_admins <= 1:
                 raise AccountManagementError("cannot_disable_last_super_admin", 409)
+        now = datetime.now(timezone.utc)
+        active_delegations = db.scalars(
+            select(UserManagementDelegations)
+            .join(UserRoles, UserRoles.id == UserManagementDelegations.user_role_id)
+            .where(
+                UserRoles.user_id == user.id,
+                UserManagementDelegations.is_active.is_(True),
+            )
+        ).all()
+        for delegation in active_delegations:
+            delegation.is_active = False
+            delegation.revoked_at = now
+            _audit(
+                db, actor.id, "user_management.delegation.auto_revoke",
+                user.id, f"delegation_id={delegation.id};reason=user_deactivated",
+            )
     user.is_active = is_active
     _audit(db, actor.id, "user.activate" if is_active else "user.deactivate", user.id)
     db.commit()
@@ -247,6 +263,11 @@ def change_user_role(db: Session, *, actor: Users, context: dict, user_id: int,
         department_id=department_id, program_id=program_id,
     )
     _assert_scope(context, scope)
+    assignment_rows = db.scalars(
+        select(UserRoles).where(UserRoles.user_id == user.id).order_by(UserRoles.id)
+    ).all()
+    if len(assignment_rows) > 1:
+        raise AccountManagementError("multiple_role_assignments_require_review", 409)
     if role_code == "student" and not student_code and db.scalars(
         select(Students).where(Students.user_id == user.id)
     ).first() is None:
@@ -255,15 +276,31 @@ def change_user_role(db: Session, *, actor: Users, context: dict, user_id: int,
         select(FacultyMembers).where(FacultyMembers.user_id == user.id)
     ).first() is None:
         raise AccountManagementError("employee_code_required")
-    history = db.execute(
-        select(UserManagementDelegations.id).join(
-            UserRoles, UserRoles.id == UserManagementDelegations.user_role_id
-        ).where(UserRoles.user_id == user.id).limit(1)
-    ).first()
-    if history:
-        raise AccountManagementError("delegation_history_blocks_role_replacement", 409)
-    db.query(UserRoles).filter(UserRoles.user_id == user.id).delete(synchronize_session=False)
-    db.add(UserRoles(user_id=user.id, role_id=role.id, assigned_by=actor.id, **scope))
+
+    assignment = assignment_rows[0] if assignment_rows else None
+    if assignment is not None:
+        now = datetime.now(timezone.utc)
+        active_delegations = db.scalars(select(UserManagementDelegations).where(
+            UserManagementDelegations.user_role_id == assignment.id,
+            UserManagementDelegations.is_active.is_(True),
+        )).all()
+        for delegation in active_delegations:
+            delegation.is_active = False
+            delegation.revoked_at = now
+            _audit(
+                db, actor.id, "user_management.delegation.auto_revoke",
+                user.id, f"delegation_id={delegation.id};reason=role_changed",
+            )
+        assignment.role_id = role.id
+        assignment.university_id = scope["university_id"]
+        assignment.faculty_id = scope["faculty_id"]
+        assignment.department_id = scope["department_id"]
+        assignment.program_id = scope["program_id"]
+        assignment.assigned_by = actor.id
+    else:
+        assignment = UserRoles(user_id=user.id, role_id=role.id, assigned_by=actor.id, **scope)
+        db.add(assignment)
+
     if role_code == "student" and db.scalars(
         select(Students).where(Students.user_id == user.id)
     ).first() is None:
@@ -285,7 +322,6 @@ def change_user_role(db: Session, *, actor: Users, context: dict, user_id: int,
         db.rollback()
         raise AccountManagementError("role_assignment_conflict", 409) from exc
     return user
-
 
 def resend_user_invitation(db: Session, *, actor: Users, context: dict, user_id: int) -> None:
     user = _target(db, user_id, actor, context)
