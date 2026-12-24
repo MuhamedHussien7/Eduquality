@@ -163,6 +163,43 @@ def test_stale_delegated_context_is_rejected_after_revocation(make_user, world, 
             db.commit()
 
 
+def test_stale_super_admin_context_is_rejected_after_demotion(
+    make_user, world, university_id
+):
+    admin_email = make_user("super_admin")
+    second_admin_email = make_user("super_admin")
+    with SessionLocal() as db:
+        admin = db.scalars(select(Users).where(Users.email == admin_email)).one()
+        second_admin = db.scalars(
+            select(Users).where(Users.email == second_admin_email)
+        ).one()
+        stale_context = get_user_management_context(db, admin.id)
+
+    with SessionLocal() as db:
+        second_admin = db.scalars(
+            select(Users).where(Users.email == second_admin_email)
+        ).one()
+        target = db.scalars(select(Users).where(Users.email == admin_email)).one()
+        from app.services.account_management import change_user_role
+        change_user_role(
+            db, actor=second_admin,
+            context=get_user_management_context(db, second_admin.id),
+            user_id=target.id, role_code="dean", university_id=university_id,
+            faculty_id=world["faculty_id"], department_id=None, program_id=None,
+        )
+
+    with SessionLocal() as db:
+        admin = db.scalars(select(Users).where(Users.email == admin_email)).one()
+        with pytest.raises(AccountManagementError, match="super_admin_required"):
+            create_invited_user(
+                db, actor=admin, context=stale_context,
+                email="stale.superadmin@example.com", first_name="Stale",
+                last_name="Admin", phone=None, role_code="dept_head",
+                university_id=university_id, faculty_id=world["faculty_id"],
+                department_id=world["department_id"], program_id=None,
+            )
+
+
 def test_delegation_rejects_self_delegation(make_user, world, university_id):
     email = make_user("super_admin")
     with SessionLocal() as db:
