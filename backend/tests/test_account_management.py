@@ -8,7 +8,7 @@ from app.core.config import Settings
 from app.core.database import SessionLocal
 from app.models import Programs, Roles, UserInvitations, UserManagementDelegations, UserRoles, Users
 from app.services.account_management import (
-    AccountManagementError, create_invited_user, grant_user_management_delegation,
+    AccountManagementError, change_user_role, create_invited_user, grant_user_management_delegation,
     revoke_user_management_delegation, update_basic_details,
 )
 from app.services.user_management import UserManagementAccessError, get_user_management_context
@@ -180,7 +180,6 @@ def test_stale_super_admin_context_is_rejected_after_demotion(
             select(Users).where(Users.email == second_admin_email)
         ).one()
         target = db.scalars(select(Users).where(Users.email == admin_email)).one()
-        from app.services.account_management import change_user_role
         change_user_role(
             db, actor=second_admin,
             context=get_user_management_context(db, second_admin.id),
