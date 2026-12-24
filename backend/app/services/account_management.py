@@ -306,7 +306,11 @@ def change_user_role(db: Session, *, actor: Users, context: dict, user_id: int,
     if role_code != "super_admin" and user.is_active:
         target_is_super_admin = db.execute(
             select(UserRoles.id).join(Roles, Roles.id == UserRoles.role_id)
-            .where(UserRoles.user_id == user.id, Roles.code == "super_admin")
+            .where(
+                UserRoles.user_id == user.id,
+                Roles.code == "super_admin",
+                Roles.university_id.is_(None),
+            )
             .limit(1)
         ).first()
         if target_is_super_admin:
