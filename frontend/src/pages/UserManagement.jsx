@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, org } from "../api.js";
+import { api } from "../api.js";
 import { useAuth } from "../AuthContext.jsx";
 
 const emptyForm = {
@@ -41,12 +41,14 @@ export default function UserManagement() {
   const load = async () => {
     setLoading(true); setError("");
     try {
-      const [u, r, unis, fs, ds, ps] = await Promise.all([
-        api.managedUsers(), api.managedRoles(), api.universities(),
-        org.faculties.list(), org.departments.list(), org.programs.list(),
+      const [u, r, options] = await Promise.all([
+        api.managedUsers(), api.managedRoles(), api.academicOptions(),
       ]);
-      setUsers(u); setRoles(r); setUniversities(unis);
-      setFaculties(fs); setDepartments(ds); setPrograms(ps);
+      setUsers(u); setRoles(r);
+      setUniversities(options.universities);
+      setFaculties(options.faculties);
+      setDepartments(options.departments);
+      setPrograms(options.programs);
       if (isSuperAdmin) {
         const [qs, ds2] = await Promise.all([api.qualityOfficers(), api.delegations()]);
         setOfficers(qs); setDelegations(ds2);
