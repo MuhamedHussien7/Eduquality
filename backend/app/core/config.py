@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -23,7 +24,7 @@ class Settings(BaseSettings):
     resend_api_key: str = ""
     resend_from_email: str = ""
     frontend_base_url: str = "http://localhost:5173"
-    invitation_ttl_hours: int = 24
+    invitation_ttl_hours: int = Field(default=24, gt=0)
 
     @property
     def database_url(self) -> str:
