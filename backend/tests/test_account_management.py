@@ -25,9 +25,10 @@ def test_delegated_manager_receives_only_its_academic_scope(
         admin = db.scalars(select(Users).where(Users.email == admin_email)).one()
         officer = db.scalars(select(Users).where(Users.email == officer_email)).one()
         assignment_id = db.scalar(select(UserRoles.id).where(UserRoles.user_id == officer.id))
-        grant_user_management_delegation(
+        delegation = grant_user_management_delegation(
             db, actor=admin, user_role_id=assignment_id
         )
+        delegation_id = delegation.id
 
     officer_headers = auth(client, officer_email)
     response = client.get(
@@ -40,6 +41,11 @@ def test_delegated_manager_receives_only_its_academic_scope(
     department_ids = {row["id"] for row in payload["departments"]}
     assert all(row["faculty_id"] == world["faculty_id"] for row in payload["departments"])
     assert all(row["department_id"] in department_ids for row in payload["programs"])
+    with SessionLocal() as db:
+        db.execute(delete(UserManagementDelegations).where(
+            UserManagementDelegations.id == delegation_id
+        ))
+        db.commit()
 
 def test_delegated_manager_does_not_see_accounts_with_mixed_role_assignments(
     client, make_user, world, university_id
@@ -55,7 +61,10 @@ def test_delegated_manager_does_not_see_accounts_with_mixed_role_assignments(
         officer = db.scalars(select(Users).where(Users.email == officer_email)).one()
         target = db.scalars(select(Users).where(Users.email == target_email)).one()
         assignment_id = db.scalar(select(UserRoles.id).where(UserRoles.user_id == officer.id))
-        grant_user_management_delegation(db, actor=admin, user_role_id=assignment_id)
+        delegation = grant_user_management_delegation(
+            db, actor=admin, user_role_id=assignment_id
+        )
+        delegation_id = delegation.id
         dean_role = db.scalars(select(Roles).where(
             Roles.code == "dean", Roles.university_id.is_(None)
         )).one()
@@ -68,6 +77,11 @@ def test_delegated_manager_does_not_see_accounts_with_mixed_role_assignments(
     response = client.get("/api/v1/users", headers=auth(client, officer_email))
     assert response.status_code == 200
     assert target_email not in {row["email"] for row in response.json()}
+    with SessionLocal() as db:
+        db.execute(delete(UserManagementDelegations).where(
+            UserManagementDelegations.id == delegation_id
+        ))
+        db.commit()
 
 
 def test_quality_officer_needs_explicit_delegation(make_user, world):
