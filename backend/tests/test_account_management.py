@@ -170,3 +170,36 @@ def test_invitation_token_is_single_use(client, make_user, world, university_id,
         assert client.post("/api/v1/users/invitations/accept", json=payload).status_code == 400
     finally:
         _remove_invited_account(email)
+
+
+
+def test_deactivating_delegated_quality_officer_revokes_user_management_access(
+    client, make_user, world
+):
+    admin_email = make_user("super_admin")
+    officer_email = make_user("quality_officer", faculty_id=world["faculty_id"])
+    admin_headers = auth(client, admin_email)
+    with SessionLocal() as db:
+        admin = db.scalars(select(Users).where(Users.email == admin_email)).one()
+        officer = db.scalars(select(Users).where(Users.email == officer_email)).one()
+        assignment_id = db.scalar(select(UserRoles.id).where(UserRoles.user_id == officer.id))
+        delegation = grant_user_management_delegation(
+            db, actor=admin, user_role_id=assignment_id
+        )
+        delegation_id = delegation.id
+        assert "user.manage" in get_permission_codes(db, officer.id)
+
+    response = client.patch(
+        f"/api/v1/users/{officer.id}/status",
+        headers=admin_headers,
+        json={"is_active": False},
+    )
+    assert response.status_code == 200
+
+    with SessionLocal() as db:
+        officer = db.scalars(select(Users).where(Users.email == officer_email)).one()
+        delegation = db.get(UserManagementDelegations, delegation_id)
+        assert officer.is_active is False
+        assert delegation.is_active is False
+        assert delegation.revoked_at is not None
+        assert "user.manage" not in get_permission_codes(db, officer.id)
