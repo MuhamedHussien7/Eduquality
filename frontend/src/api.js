@@ -123,6 +123,7 @@ export const api = {
   me: () => request("/api/v1/auth/me"),
 
   managedUsers: () => request("/api/v1/users"),
+  academicOptions: () => request("/api/v1/user-management/academic-options"),
   managedRoles: () => request("/api/v1/roles"),
   inviteUser: (body) => request("/api/v1/users", { method: "POST", body }),
   updateUser: (id, body) => request(`/api/v1/users/${id}`, { method: "PATCH", body }),
