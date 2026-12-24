@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse, parse_qs
 
 import pytest
@@ -421,3 +422,41 @@ def test_student_and_employee_identifiers_cannot_be_blank(
     assert student.status_code == 422
     assert faculty_member.status_code == 422
 
+
+
+
+def test_expired_invitation_cannot_be_accepted(client, make_user, world, university_id, monkeypatch):
+    admin_headers = auth(client, make_user("super_admin"))
+    delivered = {}
+    monkeypatch.setattr(
+        "app.services.account_management.send_invitation_email",
+        lambda **kwargs: delivered.update(kwargs),
+    )
+    email = "expired.invitation@example.com"
+    try:
+        created = client.post("/api/v1/users", headers=admin_headers, json={
+            "email": email, "first_name": "Expired", "last_name": "Invite",
+            "role_code": "dept_head", "university_id": university_id,
+            "faculty_id": world["faculty_id"], "department_id": world["department_id"],
+        })
+        assert created.status_code == 201
+        token = parse_qs(urlparse(delivered["invitation_url"]).query)["token"][0]
+        user_id = created.json()["id"]
+
+        with SessionLocal() as db:
+            invitation = db.scalars(
+                select(UserInvitations).where(UserInvitations.user_id == user_id)
+            ).one()
+            invitation.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+            db.commit()
+
+        accepted = client.post("/api/v1/users/invitations/accept", json={
+            "token": token, "password": "SecureTestPassword123",
+        })
+        assert accepted.status_code == 400
+        with SessionLocal() as db:
+            user = db.get(Users, user_id)
+            assert user.is_active is False
+            assert user.is_verified is False
+    finally:
+        _remove_invited_account(email)
