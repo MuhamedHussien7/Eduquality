@@ -187,10 +187,11 @@ def test_deactivating_delegated_quality_officer_revokes_user_management_access(
             db, actor=admin, user_role_id=assignment_id
         )
         delegation_id = delegation.id
+        officer_id = officer.id
         assert "user.manage" in get_permission_codes(db, officer.id)
 
     response = client.patch(
-        f"/api/v1/users/{officer.id}/status",
+        f"/api/v1/users/{officer_id}/status",
         headers=admin_headers,
         json={"is_active": False},
     )
