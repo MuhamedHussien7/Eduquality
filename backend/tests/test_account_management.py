@@ -399,3 +399,23 @@ def test_cancelling_invitation_prevents_acceptance(client, make_user, world, uni
     finally:
         _remove_invited_account(email)
 
+def test_student_and_employee_identifiers_cannot_be_blank(
+    client, make_user, world, university_id
+):
+    admin_headers = auth(client, make_user("super_admin"))
+    student = client.post("/api/v1/users", headers=admin_headers, json={
+        "email": "blank.student.code@example.com",
+        "first_name": "Blank", "last_name": "Student",
+        "role_code": "student", "university_id": university_id,
+        "faculty_id": world["faculty_id"], "department_id": world["department_id"],
+        "program_id": world["program_id"], "student_code": "   ",
+    })
+    faculty_member = client.post("/api/v1/users", headers=admin_headers, json={
+        "email": "blank.employee.code@example.com",
+        "first_name": "Blank", "last_name": "Employee",
+        "role_code": "faculty_member", "university_id": university_id,
+        "faculty_id": world["faculty_id"], "employee_code": "   ",
+    })
+    assert student.status_code == 422
+    assert faculty_member.status_code == 422
+
