@@ -204,3 +204,7 @@ def test_deactivating_delegated_quality_officer_revokes_user_management_access(
         assert delegation.is_active is False
         assert delegation.revoked_at is not None
         assert "user.manage" not in get_permission_codes(db, officer.id)
+        db.execute(delete(UserManagementDelegations).where(
+            UserManagementDelegations.id == delegation_id
+        ))
+        db.commit()
