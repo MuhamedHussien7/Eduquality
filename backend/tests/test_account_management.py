@@ -9,7 +9,7 @@ from app.core.database import SessionLocal
 from app.models import Programs, Roles, UserInvitations, UserManagementDelegations, UserRoles, Users
 from app.services.account_management import (
     AccountManagementError, grant_user_management_delegation,
-    revoke_user_management_delegation,
+    revoke_user_management_delegation, update_basic_details,
 )
 from app.services.user_management import UserManagementAccessError, get_user_management_context
 from app.services.users import get_permission_codes
@@ -113,6 +113,46 @@ def test_super_admin_can_grant_and_revoke_delegation(make_user, world, universit
             get_user_management_context(db, officer.id)
         db.execute(delete(UserManagementDelegations).where(UserManagementDelegations.id == delegation_id))
         db.commit()
+
+
+def test_stale_delegated_context_is_rejected_after_revocation(make_user, world):
+    admin_email = make_user("super_admin")
+    officer_email = make_user("quality_officer", faculty_id=world["faculty_id"])
+    target_email = make_user(
+        "dept_head", faculty_id=world["faculty_id"], department_id=world["department_id"]
+    )
+    with SessionLocal() as db:
+        admin = db.scalars(select(Users).where(Users.email == admin_email)).one()
+        officer = db.scalars(select(Users).where(Users.email == officer_email)).one()
+        target = db.scalars(select(Users).where(Users.email == target_email)).one()
+        assignment_id = db.scalar(select(UserRoles.id).where(UserRoles.user_id == officer.id))
+        delegation = grant_user_management_delegation(
+            db, actor=admin, user_role_id=assignment_id
+        )
+        delegation_id = delegation.id
+        target_id = target.id
+        stale_context = get_user_management_context(db, officer.id)
+
+    with SessionLocal() as db:
+        admin = db.scalars(select(Users).where(Users.email == admin_email)).one()
+        revoke_user_management_delegation(
+            db, actor=admin, delegation_id=delegation_id
+        )
+
+    try:
+        with SessionLocal() as db:
+            officer = db.scalars(select(Users).where(Users.email == officer_email)).one()
+            with pytest.raises(AccountManagementError, match="user_management_access_denied"):
+                update_basic_details(
+                    db, actor=officer, context=stale_context, user_id=target_id,
+                    changes={"first_name": "Should Not Apply"},
+                )
+    finally:
+        with SessionLocal() as db:
+            db.execute(delete(UserManagementDelegations).where(
+                UserManagementDelegations.id == delegation_id
+            ))
+            db.commit()
 
 
 def test_delegation_rejects_self_delegation(make_user, world):
