@@ -14,6 +14,33 @@ from app.services.users import get_permission_codes
 from tests.helpers import auth
 
 
+
+def test_delegated_manager_receives_only_its_academic_scope(
+    client, make_user, world, university_id
+):
+    admin_email = make_user("super_admin")
+    admin_headers = auth(client, admin_email)
+    officer_email = make_user("quality_officer", faculty_id=world["faculty_id"])
+    with SessionLocal() as db:
+        admin = db.scalars(select(Users).where(Users.email == admin_email)).one()
+        officer = db.scalars(select(Users).where(Users.email == officer_email)).one()
+        assignment_id = db.scalar(select(UserRoles.id).where(UserRoles.user_id == officer.id))
+        grant_user_management_delegation(
+            db, actor=admin, user_role_id=assignment_id
+        )
+
+    officer_headers = auth(client, officer_email)
+    response = client.get(
+        "/api/v1/user-management/academic-options", headers=officer_headers
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert [row["id"] for row in payload["universities"]] == [university_id]
+    assert [row["id"] for row in payload["faculties"]] == [world["faculty_id"]]
+    department_ids = {row["id"] for row in payload["departments"]}
+    assert all(row["faculty_id"] == world["faculty_id"] for row in payload["departments"])
+    assert all(row["department_id"] in department_ids for row in payload["programs"])
+
 def test_quality_officer_needs_explicit_delegation(make_user, world):
     email = make_user("quality_officer", faculty_id=world["faculty_id"])
     with SessionLocal() as db:
