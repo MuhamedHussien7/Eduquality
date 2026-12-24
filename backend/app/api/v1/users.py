@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import require_user_management_access
 from app.core.database import get_db
 from app.core.security import MAX_PASSWORD_BYTES
-from app.models import Roles, UserInvitations, Users
+from app.models import Departments, Faculties, Programs, Roles, UserInvitations, Universities, Users
 from app.services.account_management import (
     AccountManagementError, accept_user_invitation, cancel_user_invitation,
     change_user_role, create_invited_user, grant_user_management_delegation,
@@ -117,6 +117,49 @@ def _user_out(db: Session, user: Users) -> UserOut:
         role_codes=[r["code"] for r in roles], roles=roles,
         pending_invitation_id=pending.id if pending else None,
     )
+
+
+@router.get("/user-management/academic-options")
+def academic_options(db: Session = Depends(get_db),
+                     access: dict = Depends(require_user_management_access())):
+    """Return only the academic hierarchy available to this account manager."""
+    universities_stmt = select(Universities).order_by(Universities.name)
+    faculties_stmt = select(Faculties).order_by(Faculties.name)
+    departments_stmt = select(Departments).order_by(Departments.name)
+    programs_stmt = select(Programs).order_by(Programs.name)
+
+    if not access["is_super_admin"]:
+        university_ids = access["university_ids"]
+        faculty_ids = sorted({
+            faculty_id
+            for ids in access["faculty_ids_by_university"].values()
+            for faculty_id in ids
+        })
+        universities_stmt = universities_stmt.where(Universities.id.in_(university_ids))
+        faculties_stmt = faculties_stmt.where(Faculties.id.in_(faculty_ids))
+        departments_stmt = departments_stmt.where(Departments.faculty_id.in_(faculty_ids))
+        programs_stmt = programs_stmt.join(
+            Departments, Departments.id == Programs.department_id
+        ).where(Departments.faculty_id.in_(faculty_ids))
+
+    return {
+        "universities": [
+            {"id": row.id, "name": row.name}
+            for row in db.scalars(universities_stmt).all()
+        ],
+        "faculties": [
+            {"id": row.id, "name": row.name, "university_id": row.university_id}
+            for row in db.scalars(faculties_stmt).all()
+        ],
+        "departments": [
+            {"id": row.id, "name": row.name, "faculty_id": row.faculty_id}
+            for row in db.scalars(departments_stmt).all()
+        ],
+        "programs": [
+            {"id": row.id, "name": row.name, "department_id": row.department_id}
+            for row in db.scalars(programs_stmt).all()
+        ],
+    }
 
 
 @router.get("/roles", response_model=list[RoleOut])
