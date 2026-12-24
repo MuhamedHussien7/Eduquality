@@ -100,6 +100,35 @@ def _target(db: Session, user_id: int, actor: Users, context: dict) -> Users:
     ).first()
     if user is None:
         raise AccountManagementError("user_not_found", 404)
+    if not context["is_super_admin"]:
+        active_delegation = db.execute(
+            select(UserManagementDelegations.id)
+            .join(UserRoles, UserRoles.id == UserManagementDelegations.user_role_id)
+            .join(Roles, Roles.id == UserRoles.role_id)
+            .join(Faculties, Faculties.id == UserRoles.faculty_id)
+            .join(Users, Users.id == UserRoles.user_id)
+            .where(
+                UserRoles.user_id == actor.id,
+                Roles.code == "quality_officer",
+                Roles.scope_level == "faculty",
+                Roles.university_id.is_(None),
+                UserRoles.university_id.is_not(None),
+                UserRoles.faculty_id.is_not(None),
+                Faculties.university_id == UserRoles.university_id,
+                Users.is_active.is_(True),
+                UserManagementDelegations.is_active.is_(True),
+                UserManagementDelegations.revoked_at.is_(None),
+            )
+            .with_for_update(of=UserManagementDelegations)
+        ).first()
+        if active_delegation is None:
+            raise AccountManagementError("user_management_access_denied", 403)
+        try:
+            fresh_context = get_user_management_context(db, actor.id)
+        except UserManagementAccessError as exc:
+            raise AccountManagementError("user_management_access_denied", 403) from exc
+        context.clear()
+        context.update(fresh_context)
     assignments = db.execute(
         select(Roles.code, UserRoles.university_id, UserRoles.faculty_id)
         .join(UserRoles, UserRoles.role_id == Roles.id)
@@ -530,7 +559,11 @@ def grant_user_management_delegation(db: Session, *, actor: Users, user_role_id:
 
 
 def revoke_user_management_delegation(db: Session, *, actor: Users, delegation_id: int) -> None:
-    delegation = db.get(UserManagementDelegations, delegation_id)
+    delegation = db.scalars(
+        select(UserManagementDelegations)
+        .where(UserManagementDelegations.id == delegation_id)
+        .with_for_update()
+    ).first()
     if delegation is None or not delegation.is_active:
         raise AccountManagementError("active_delegation_not_found", 404)
     delegation.is_active = False
