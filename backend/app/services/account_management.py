@@ -2,7 +2,7 @@ import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -45,7 +45,6 @@ def _role_and_scope(db: Session, *, role_code: str, university_id: int,
         raise AccountManagementError("unknown_role")
     if db.get(Universities, university_id) is None:
         raise AccountManagementError("invalid_university")
-
     if program_id is not None:
         program = db.get(Programs, program_id)
         if program is None:
@@ -62,7 +61,6 @@ def _role_and_scope(db: Session, *, role_code: str, university_id: int,
         faculty = db.get(Faculties, faculty_id)
         if faculty is None or faculty.university_id != university_id:
             raise AccountManagementError("faculty_university_mismatch")
-
     required = {
         "student": "program", "dept_head": "department",
         "faculty_member": "faculty", "dean": "faculty",
@@ -152,7 +150,6 @@ def create_invited_user(db: Session, *, actor: Users, context: dict, email: str,
         raise AccountManagementError("student_code_required")
     if role_code == "faculty_member" and not employee_code:
         raise AccountManagementError("employee_code_required")
-
     user = Users(
         email=email, password_hash=hash_password(secrets.token_urlsafe(48)),
         first_name=first_name.strip(), last_name=last_name.strip(), phone=phone,
@@ -192,13 +189,11 @@ def list_managed_users(db: Session, context: dict) -> list[Users]:
         Roles, Roles.id == UserRoles.role_id
     )
     if not context["is_super_admin"]:
-        scope_clauses = []
-        for university_id, faculty_ids in context["faculty_ids_by_university"].items():
-            scope_clauses.append(
-                (UserRoles.university_id == university_id) & UserRoles.faculty_id.in_(faculty_ids)
-            )
-        from sqlalchemy import or_
-        stmt = stmt.where(Roles.code.in_(MANAGEABLE_ROLE_CODES), or_(*scope_clauses))
+        scopes = [
+            (UserRoles.university_id == university_id) & UserRoles.faculty_id.in_(faculty_ids)
+            for university_id, faculty_ids in context["faculty_ids_by_university"].items()
+        ]
+        stmt = stmt.where(Roles.code.in_(MANAGEABLE_ROLE_CODES), or_(*scopes))
     return db.scalars(stmt.distinct().order_by(Users.id.desc())).all()
 
 
@@ -218,6 +213,8 @@ def update_basic_details(db: Session, *, actor: Users, context: dict,
 def set_user_active(db: Session, *, actor: Users, context: dict,
                     user_id: int, is_active: bool) -> Users:
     user = _target(db, user_id, actor, context)
+    if is_active and not user.is_verified:
+        raise AccountManagementError("pending_invitation_requires_acceptance", 409)
     if not is_active:
         is_admin = db.execute(
             select(UserRoles.id).join(Roles, Roles.id == UserRoles.role_id)
@@ -250,6 +247,14 @@ def change_user_role(db: Session, *, actor: Users, context: dict, user_id: int,
         department_id=department_id, program_id=program_id,
     )
     _assert_scope(context, scope)
+    if role_code == "student" and not student_code and db.scalars(
+        select(Students).where(Students.user_id == user.id)
+    ).first() is None:
+        raise AccountManagementError("student_code_required")
+    if role_code == "faculty_member" and not employee_code and db.scalars(
+        select(FacultyMembers).where(FacultyMembers.user_id == user.id)
+    ).first() is None:
+        raise AccountManagementError("employee_code_required")
     history = db.execute(
         select(UserManagementDelegations.id).join(
             UserRoles, UserRoles.id == UserManagementDelegations.user_role_id
@@ -257,24 +262,21 @@ def change_user_role(db: Session, *, actor: Users, context: dict, user_id: int,
     ).first()
     if history:
         raise AccountManagementError("delegation_history_blocks_role_replacement", 409)
-
     db.query(UserRoles).filter(UserRoles.user_id == user.id).delete(synchronize_session=False)
     db.add(UserRoles(user_id=user.id, role_id=role.id, assigned_by=actor.id, **scope))
-    db.query(Students).filter(Students.user_id == user.id).delete(synchronize_session=False)
-    db.query(FacultyMembers).filter(FacultyMembers.user_id == user.id).delete(synchronize_session=False)
-    if role_code == "student":
-        if not student_code:
-            raise AccountManagementError("student_code_required")
+    if role_code == "student" and db.scalars(
+        select(Students).where(Students.user_id == user.id)
+    ).first() is None:
         db.add(Students(
-            user_id=user.id, university_id=university_id, student_code=student_code,
-            program_id=program_id,
+            user_id=user.id, university_id=university_id,
+            student_code=student_code.strip(), program_id=program_id,
         ))
-    if role_code == "faculty_member":
-        if not employee_code:
-            raise AccountManagementError("employee_code_required")
+    if role_code == "faculty_member" and db.scalars(
+        select(FacultyMembers).where(FacultyMembers.user_id == user.id)
+    ).first() is None:
         db.add(FacultyMembers(
-            user_id=user.id, university_id=university_id, employee_code=employee_code,
-            department_id=department_id,
+            user_id=user.id, university_id=university_id,
+            employee_code=employee_code.strip(), department_id=department_id,
         ))
     _audit(db, actor.id, "user.role_change", user.id, f"role={role_code}")
     try:
@@ -287,8 +289,8 @@ def change_user_role(db: Session, *, actor: Users, context: dict, user_id: int,
 
 def resend_user_invitation(db: Session, *, actor: Users, context: dict, user_id: int) -> None:
     user = _target(db, user_id, actor, context)
-    if user.is_active:
-        raise AccountManagementError("user_already_active", 409)
+    if user.is_active or user.is_verified:
+        raise AccountManagementError("user_already_active_or_verified", 409)
     now = datetime.now(timezone.utc)
     db.query(UserInvitations).filter(
         UserInvitations.user_id == user.id,
@@ -320,6 +322,8 @@ def cancel_user_invitation(db: Session, *, actor: Users, context: dict,
 
 
 def accept_user_invitation(db: Session, *, token: str, password: str) -> None:
+    if len(password.encode("utf-8")) > 72:
+        raise AccountManagementError("password_too_long_bytes")
     token_hash = hashlib.sha256(token.encode()).hexdigest()
     invitation = db.scalars(select(UserInvitations).where(
         UserInvitations.token_hash == token_hash,
