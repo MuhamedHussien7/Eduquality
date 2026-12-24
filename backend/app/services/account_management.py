@@ -301,20 +301,30 @@ def change_user_role(db: Session, *, actor: Users, context: dict, user_id: int,
         assignment = UserRoles(user_id=user.id, role_id=role.id, assigned_by=actor.id, **scope)
         db.add(assignment)
 
-    if role_code == "student" and db.scalars(
-        select(Students).where(Students.user_id == user.id)
-    ).first() is None:
-        db.add(Students(
-            user_id=user.id, university_id=university_id,
-            student_code=student_code.strip(), program_id=program_id,
-        ))
-    if role_code == "faculty_member" and db.scalars(
-        select(FacultyMembers).where(FacultyMembers.user_id == user.id)
-    ).first() is None:
-        db.add(FacultyMembers(
-            user_id=user.id, university_id=university_id,
-            employee_code=employee_code.strip(), department_id=department_id,
-        ))
+    if role_code == "student":
+        profile = db.scalars(select(Students).where(Students.user_id == user.id)).first()
+        if profile is None:
+            db.add(Students(
+                user_id=user.id, university_id=university_id,
+                student_code=student_code.strip(), program_id=program_id,
+            ))
+        else:
+            profile.university_id = university_id
+            profile.program_id = program_id
+            if student_code:
+                profile.student_code = student_code.strip()
+    if role_code == "faculty_member":
+        profile = db.scalars(select(FacultyMembers).where(FacultyMembers.user_id == user.id)).first()
+        if profile is None:
+            db.add(FacultyMembers(
+                user_id=user.id, university_id=university_id,
+                employee_code=employee_code.strip(), department_id=department_id,
+            ))
+        else:
+            profile.university_id = university_id
+            profile.department_id = department_id
+            if employee_code:
+                profile.employee_code = employee_code.strip()
     _audit(db, actor.id, "user.role_change", user.id, f"role={role_code}")
     try:
         db.commit()
