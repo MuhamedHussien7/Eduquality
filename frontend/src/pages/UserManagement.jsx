@@ -117,8 +117,12 @@ export default function UserManagement() {
   };
 
   const changeRole = async (target, role_code) => {
-    if (!role_code || role_code === target.role_codes[0]) return;
-    const current = target.roles[0] || {};
+    if (!role_code || target.role_codes?.includes(role_code)) return;
+    if ((target.roles?.length ?? 0) > 1) {
+      setError("لا يمكن تغيير الدور تلقائيًا لهذا الحساب لأنه مرتبط بأكثر من تعيين أكاديمي. يلزم مراجعة التعيينات أولًا.");
+      return;
+    }
+    const current = target.roles?.[0] || {};
     let student_code = null, employee_code = null;
     let university_id = current.university_id || null;
     if (!university_id) {
@@ -244,7 +248,7 @@ export default function UserManagement() {
               <td>{u.is_active ? "نشط" : u.is_verified ? "معطل" : "بانتظار التفعيل"}</td>
               <td className="actions">
                 <button className="btn btn--small btn--ghost" disabled={u.id === currentUser?.id} onClick={() => editBasic(u)}>تعديل البيانات</button>
-                <select aria-label="تغيير الدور" defaultValue="" disabled={u.id === currentUser?.id} onChange={(e) => changeRole(u, e.target.value)}>
+                <select aria-label="تغيير الدور" defaultValue="" disabled={u.id === currentUser?.id} onChange={(e) => { const value = e.target.value; e.target.value = ""; changeRole(u, value); }}>
                   <option value="">تغيير الدور</option>{roles.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
                 </select>
                 {!u.is_active && !u.is_verified && <button className="btn btn--small btn--ghost" onClick={() => resend(u)}>إعادة إرسال الدعوة</button>}
