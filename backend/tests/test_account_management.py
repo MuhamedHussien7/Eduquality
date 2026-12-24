@@ -163,7 +163,7 @@ def test_stale_delegated_context_is_rejected_after_revocation(make_user, world, 
             db.commit()
 
 
-def test_delegation_rejects_self_delegation(make_user, world):
+def test_delegation_rejects_self_delegation(make_user, world, university_id):
     email = make_user("super_admin")
     with SessionLocal() as db:
         officer = db.scalars(select(Users).where(Users.email == email)).one()
@@ -172,7 +172,7 @@ def test_delegation_rejects_self_delegation(make_user, world):
         )).one()
         assignment = UserRoles(
             user_id=officer.id, role_id=quality_role.id,
-            university_id=world["university_id"], faculty_id=world["faculty_id"],
+            university_id=university_id, faculty_id=world["faculty_id"],
         )
         db.add(assignment)
         db.commit()
