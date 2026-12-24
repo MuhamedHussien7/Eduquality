@@ -96,8 +96,11 @@ export default function UserManagement() {
 
   const resend = async (target) => {
     setError(""); setMessage("");
-    try { await api.resendInvitation(target.id); setMessage("تم إرسال دعوة جديدة وإلغاء الرابط السابق."); }
-    catch (err) { setError(err.detail || "تعذر إعادة إرسال الدعوة."); }
+    try {
+      await api.resendInvitation(target.id);
+      setMessage("تم إرسال دعوة جديدة وإلغاء الرابط السابق.");
+      await load();
+    } catch (err) { setError(err.detail || "تعذر إعادة إرسال الدعوة."); }
   };
 
   const editBasic = async (target) => {
@@ -240,7 +243,7 @@ export default function UserManagement() {
                   <option value="">تغيير الدور</option>{roles.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
                 </select>
                 {!u.is_active && !u.is_verified && <button className="btn btn--small btn--ghost" onClick={() => resend(u)}>إعادة إرسال الدعوة</button>}
-                {!u.is_active && u.pending_invitation_id && <button className="btn btn--small btn--danger" onClick={async () => { try { await api.cancelInvitation(u.id, u.pending_invitation_id); setMessage("تم إلغاء الدعوة."); await load(); } catch (err) { setError(err.detail || "تعذر إلغاء الدعوة."); } }}>إلغاء الدعوة</button>
+                {!u.is_active && u.pending_invitation_id && <button className="btn btn--small btn--danger" onClick={async () => { try { await api.cancelInvitation(u.id, u.pending_invitation_id); setMessage("تم إلغاء الدعوة."); await load(); } catch (err) { setError(err.detail || "تعذر إلغاء الدعوة."); } }}>إلغاء الدعوة</button>}
                 {(u.is_active || u.is_verified) && <button className="btn btn--small btn--ghost" disabled={u.id === currentUser?.id} onClick={() => changeStatus(u)}>{u.is_active ? "تعطيل" : "إعادة تفعيل"}</button>}
               </td>
             </tr>)}</tbody>
