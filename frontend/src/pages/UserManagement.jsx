@@ -115,9 +115,21 @@ export default function UserManagement() {
     if (!role_code || role_code === target.role_codes[0]) return;
     const current = target.roles[0] || {};
     let student_code = null, employee_code = null;
+    let faculty_id = current.faculty_id || null;
+    let department_id = current.department_id || null;
+    let program_id = current.program_id || null;
     if (role_code === "student") {
+      if (!program_id) program_id = Number(window.prompt("أدخل رقم البرنامج المطلوب") || 0) || null;
       student_code = window.prompt("أدخل كود الطالب");
-      if (!student_code) return;
+      if (!student_code || !program_id) return;
+    }
+    if (role_code === "dept_head" && !department_id) {
+      department_id = Number(window.prompt("أدخل رقم القسم المطلوب") || 0) || null;
+      if (!department_id) return;
+    }
+    if (["faculty_member", "dean", "vice_dean", "quality_officer"].includes(role_code) && !faculty_id) {
+      faculty_id = Number(window.prompt("أدخل رقم الكلية المطلوبة") || 0) || null;
+      if (!faculty_id) return;
     }
     if (role_code === "faculty_member") {
       employee_code = window.prompt("أدخل الكود الوظيفي");
@@ -126,8 +138,7 @@ export default function UserManagement() {
     try {
       await api.updateUserRole(target.id, {
         role_code, university_id: current.university_id,
-        faculty_id: current.faculty_id, department_id: current.department_id,
-        program_id: current.program_id, student_code, employee_code,
+        faculty_id, department_id, program_id, student_code, employee_code,
       });
       setMessage("تم تحديث دور المستخدم."); await load();
     } catch (err) { setError(err.detail || "تعذر تغيير دور المستخدم."); }
@@ -222,12 +233,12 @@ export default function UserManagement() {
               <td>{u.first_name} {u.last_name}</td><td>{u.email}</td><td>{u.role_codes.join("، ")}</td>
               <td>{u.is_active ? "نشط" : u.is_verified ? "معطل" : "بانتظار التفعيل"}</td>
               <td className="actions">
-                <button className="btn btn--small btn--ghost" onClick={() => editBasic(u)}>تعديل البيانات</button>
-                <select aria-label="تغيير الدور" defaultValue="" onChange={(e) => changeRole(u, e.target.value)}>
+                <button className="btn btn--small btn--ghost" disabled={u.id === currentUser?.id} onClick={() => editBasic(u)}>تعديل البيانات</button>
+                <select aria-label="تغيير الدور" defaultValue="" disabled={u.id === currentUser?.id} onChange={(e) => changeRole(u, e.target.value)}>
                   <option value="">تغيير الدور</option>{roles.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
                 </select>
                 {!u.is_active && <><button className="btn btn--small btn--ghost" onClick={() => resend(u)}>إعادة إرسال الدعوة</button>{u.pending_invitation_id && <button className="btn btn--small btn--danger" onClick={async () => { try { await api.cancelInvitation(u.id, u.pending_invitation_id); setMessage("تم إلغاء الدعوة."); await load(); } catch (err) { setError(err.detail || "تعذر إلغاء الدعوة."); } }}>إلغاء الدعوة</button>}</>}
-                {(u.is_active || u.is_verified) && <button className="btn btn--small btn--ghost" onClick={() => changeStatus(u)}>{u.is_active ? "تعطيل" : "إعادة تفعيل"}</button>}
+                {(u.is_active || u.is_verified) && <button className="btn btn--small btn--ghost" disabled={u.id === currentUser?.id} onClick={() => changeStatus(u)}>{u.is_active ? "تعطيل" : "إعادة تفعيل"}</button>}
               </td>
             </tr>)}</tbody>
           </table>
