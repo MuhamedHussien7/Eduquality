@@ -35,6 +35,10 @@ def _audit(db: Session, actor_id: int, action: str, user_id: int, details: str |
     ))
 
 
+def _lock_super_admin_mutations(db: Session) -> None:
+    db.execute(select(func.pg_advisory_xact_lock(20261224, 1)))
+
+
 def _role_and_scope(db: Session, *, role_code: str, university_id: int,
                     faculty_id: int | None, department_id: int | None,
                     program_id: int | None) -> tuple[Roles, dict]:
@@ -252,7 +256,8 @@ def set_user_active(db: Session, *, actor: Users, context: dict,
                 Roles.university_id.is_(None),
             ).limit(1)
         ).first()
-        if is_admin:
+        if is_admin and user.is_active:
+            _lock_super_admin_mutations(db)
             active_admins = db.execute(
                 select(func.count(func.distinct(Users.id)))
                 .join(UserRoles, UserRoles.user_id == Users.id)
@@ -317,6 +322,7 @@ def change_user_role(db: Session, *, actor: Users, context: dict, user_id: int,
             .limit(1)
         ).first()
         if target_is_super_admin:
+            _lock_super_admin_mutations(db)
             active_admins = db.execute(
                 select(func.count(func.distinct(Users.id)))
                 .join(UserRoles, UserRoles.user_id == Users.id)
