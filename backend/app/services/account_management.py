@@ -139,6 +139,8 @@ def create_invited_user(db: Session, *, actor: Users, context: dict, email: str,
     if role_code not in allowed:
         raise AccountManagementError("role_not_assignable", 403)
     email = email.strip().lower()
+    if not first_name.strip() or not last_name.strip():
+        raise AccountManagementError("invalid_user_name")
     if db.scalars(select(Users.id).where(func.lower(Users.email) == email)).first():
         raise AccountManagementError("email_already_registered", 409)
     role, scope = _role_and_scope(
@@ -218,7 +220,13 @@ def update_basic_details(db: Session, *, actor: Users, context: dict,
     if not changes or set(changes) - allowed:
         raise AccountManagementError("invalid_user_update")
     for key, value in changes.items():
-        setattr(user, key, value.strip() if isinstance(value, str) else value)
+        if key in {"first_name", "last_name"}:
+            if not isinstance(value, str) or not value.strip():
+                raise AccountManagementError("invalid_user_name")
+            value = value.strip()
+        elif key == "phone" and isinstance(value, str):
+            value = value.strip() or None
+        setattr(user, key, value)
     _audit(db, actor.id, "user.update", user.id, ",".join(sorted(changes)))
     db.commit()
     return user
