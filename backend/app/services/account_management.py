@@ -132,12 +132,12 @@ def _refresh_delegated_manager_context(db: Session, actor: Users, context: dict)
 def _target(db: Session, user_id: int, actor: Users, context: dict) -> Users:
     if user_id == actor.id:
         raise AccountManagementError("cannot_manage_self", 403)
+    _refresh_delegated_manager_context(db, actor, context)
     user = db.scalars(
         select(Users).where(Users.id == user_id).with_for_update()
     ).first()
     if user is None:
         raise AccountManagementError("user_not_found", 404)
-    _refresh_delegated_manager_context(db, actor, context)
     assignments = db.execute(
         select(Roles.code, UserRoles.university_id, UserRoles.faculty_id)
         .join(UserRoles, UserRoles.role_id == Roles.id)
@@ -536,6 +536,7 @@ def list_quality_officer_assignments(db: Session) -> list[dict]:
 
 
 def _lock_and_assert_super_admin(db: Session, actor: Users) -> None:
+    _lock_super_admin_mutations(db)
     current_actor = db.scalars(
         select(Users).where(Users.id == actor.id).with_for_update()
     ).first()
