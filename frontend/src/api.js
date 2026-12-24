@@ -121,6 +121,20 @@ export const api = {
     }),
 
   me: () => request("/api/v1/auth/me"),
+
+  managedUsers: () => request("/api/v1/users"),
+  managedRoles: () => request("/api/v1/roles"),
+  inviteUser: (body) => request("/api/v1/users", { method: "POST", body }),
+  updateUser: (id, body) => request(`/api/v1/users/${id}`, { method: "PATCH", body }),
+  setUserStatus: (id, is_active) => request(`/api/v1/users/${id}/status`, { method: "PATCH", body: { is_active } }),
+  updateUserRole: (id, body) => request(`/api/v1/users/${id}/role`, { method: "PATCH", body }),
+  resendInvitation: (id) => request(`/api/v1/users/${id}/invitations/resend`, { method: "POST" }),
+  cancelInvitation: (userId, invitationId) => request(`/api/v1/users/${userId}/invitations/${invitationId}`, { method: "DELETE" }),
+  acceptInvitation: (token, password) => request("/api/v1/users/invitations/accept", { method: "POST", body: { token, password }, auth: false }),
+  qualityOfficers: () => request("/api/v1/user-management/quality-officers"),
+  delegations: () => request("/api/v1/user-management/delegations"),
+  grantDelegation: (user_role_id) => request("/api/v1/user-management/delegations", { method: "POST", body: { user_role_id } }),
+  revokeDelegation: (id) => request(`/api/v1/user-management/delegations/${id}`, { method: "DELETE" }),
 };
 
 const crud = (path) => ({
