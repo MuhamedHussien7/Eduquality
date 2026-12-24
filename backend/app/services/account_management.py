@@ -260,6 +260,17 @@ def set_user_active(db: Session, *, actor: Users, context: dict,
             if active_admins <= 1:
                 raise AccountManagementError("cannot_disable_last_super_admin", 409)
         now = datetime.now(timezone.utc)
+        pending_invitations = db.scalars(select(UserInvitations).where(
+            UserInvitations.user_id == user.id,
+            UserInvitations.accepted_at.is_(None),
+            UserInvitations.revoked_at.is_(None),
+        )).all()
+        for invitation in pending_invitations:
+            invitation.revoked_at = now
+            _audit(
+                db, actor.id, "user.invitation.auto_revoke",
+                user.id, f"invitation_id={invitation.id};reason=user_deactivated",
+            )
         active_delegations = db.scalars(
             select(UserManagementDelegations)
             .join(UserRoles, UserRoles.id == UserManagementDelegations.user_role_id)
