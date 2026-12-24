@@ -101,7 +101,7 @@ def _refresh_delegated_manager_context(db: Session, actor: Users, context: dict)
     ).first()
     if current_actor is None or not current_actor.is_active:
         raise AccountManagementError("user_management_access_denied", 403)
-    active_delegation = db.execute(
+    active_delegations = db.execute(
         select(UserManagementDelegations.id)
         .join(UserRoles, UserRoles.id == UserManagementDelegations.user_role_id)
         .join(Roles, Roles.id == UserRoles.role_id)
@@ -120,8 +120,8 @@ def _refresh_delegated_manager_context(db: Session, actor: Users, context: dict)
             UserManagementDelegations.revoked_at.is_(None),
         )
         .with_for_update(of=UserManagementDelegations)
-    ).first()
-    if active_delegation is None:
+    ).all()
+    if not active_delegations:
         raise AccountManagementError("user_management_access_denied", 403)
     try:
         context.update(get_user_management_context(db, actor.id))
