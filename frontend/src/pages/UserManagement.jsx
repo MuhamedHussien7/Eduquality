@@ -226,7 +226,7 @@ export default function UserManagement() {
                 <select aria-label="تغيير الدور" defaultValue="" onChange={(e) => changeRole(u, e.target.value)}>
                   <option value="">تغيير الدور</option>{roles.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
                 </select>
-                {!u.is_active && <button className="btn btn--small btn--ghost" onClick={() => resend(u)}>إعادة إرسال الدعوة</button>}
+                {!u.is_active && <><button className="btn btn--small btn--ghost" onClick={() => resend(u)}>إعادة إرسال الدعوة</button>{u.pending_invitation_id && <button className="btn btn--small btn--danger" onClick={async () => { try { await api.cancelInvitation(u.id, u.pending_invitation_id); setMessage("تم إلغاء الدعوة."); await load(); } catch (err) { setError(err.detail || "تعذر إلغاء الدعوة."); } }}>إلغاء الدعوة</button>}</>}
                 <button className="btn btn--small btn--ghost" onClick={() => changeStatus(u)}>{u.is_active ? "تعطيل" : "تفعيل"}</button>
               </td>
             </tr>)}</tbody>
