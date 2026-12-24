@@ -28,9 +28,10 @@ class AccountManagementError(Exception):
         super().__init__(code)
 
 
-def _audit(db: Session, actor_id: int, action: str, user_id: int, details: str | None = None) -> None:
+def _audit(db: Session, actor_id: int, action: str, user_id: int,
+           details: str | None = None, entity_type: str = "user") -> None:
     db.add(AuditLogs(
-        user_id=actor_id, action=action, entity_type="user",
+        user_id=actor_id, action=action, entity_type=entity_type,
         entity_id=user_id, details=(details or "")[:2000] or None,
     ))
 
@@ -582,7 +583,11 @@ def grant_user_management_delegation(db: Session, *, actor: Users, user_role_id:
         user_role_id=user_role_id, granted_by=actor.id, is_active=True,
     )
     db.add(delegation)
-    _audit(db, actor.id, "user_management.delegation.grant", user_role_id)
+    db.flush()
+    _audit(
+        db, actor.id, "user_management.delegation.grant", delegation.id,
+        f"user_role_id={user_role_id}", entity_type="user_management_delegation",
+    )
     try:
         db.commit()
     except IntegrityError as exc:
@@ -602,7 +607,11 @@ def revoke_user_management_delegation(db: Session, *, actor: Users, delegation_i
         raise AccountManagementError("active_delegation_not_found", 404)
     delegation.is_active = False
     delegation.revoked_at = datetime.now(timezone.utc)
-    _audit(db, actor.id, "user_management.delegation.revoke", delegation.user_role_id)
+    _audit(
+        db, actor.id, "user_management.delegation.revoke", delegation.id,
+        f"user_role_id={delegation.user_role_id}",
+        entity_type="user_management_delegation",
+    )
     db.commit()
 
 
