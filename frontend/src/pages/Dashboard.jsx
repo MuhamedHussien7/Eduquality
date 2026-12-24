@@ -212,6 +212,12 @@ export default function Dashboard() {
                 {roleLabel(role)}
               </span>
             ))}
+
+            {user.roles.some((role) => role.code === "super_admin") && (
+              <span className="chip">
+                وصول كامل
+              </span>
+            )}
           </div>
         </div>
 
