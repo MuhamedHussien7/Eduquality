@@ -164,10 +164,19 @@ def test_stale_delegated_context_is_rejected_after_revocation(make_user, world, 
 
 
 def test_delegation_rejects_self_delegation(make_user, world):
-    email = make_user("quality_officer", faculty_id=world["faculty_id"])
+    email = make_user("super_admin")
     with SessionLocal() as db:
         officer = db.scalars(select(Users).where(Users.email == email)).one()
-        assignment_id = db.scalar(select(UserRoles.id).where(UserRoles.user_id == officer.id))
+        quality_role = db.scalars(select(Roles).where(
+            Roles.code == "quality_officer", Roles.university_id.is_(None)
+        )).one()
+        assignment = UserRoles(
+            user_id=officer.id, role_id=quality_role.id,
+            university_id=world["university_id"], faculty_id=world["faculty_id"],
+        )
+        db.add(assignment)
+        db.commit()
+        assignment_id = assignment.id
         with pytest.raises(AccountManagementError, match="invalid_quality_officer_assignment"):
             grant_user_management_delegation(db, actor=officer, user_role_id=assignment_id)
 
