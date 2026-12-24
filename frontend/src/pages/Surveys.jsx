@@ -127,10 +127,17 @@ export default function Surveys() {
                   {copied === s.id ? "تم النسخ ✓" : "نسخ الرابط"}
                 </button>
                 <Link className="btn btn--small" to={`/surveys/${s.id}/results`}>النتائج</Link>
-                <a className="btn btn--small btn--ghost" href={publicUrl(s.public_token)} target="_blank" rel="noreferrer">فتح الصفحة</a>
+                <a className="survey-public-link" href={publicUrl(s.public_token)} target="_blank" rel="noreferrer">
+                  فتح الصفحة
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M14 4h6v6" />
+                    <path d="M20 4 10 14" />
+                    <path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5" />
+                  </svg>
+                </a>
                 {canManage && (
                   <>
-                    <button type="button" className="btn btn--small btn--ghost" onClick={() => toggle(s)}>
+                    <button type="button" className={`btn btn--small btn--ghost survey-status-toggle${s.effective_status === "open" ? " survey-status-toggle--close" : ""}`} onClick={() => toggle(s)}>
                       {s.effective_status === "open" ? "إغلاق" : "فتح"}
                     </button>
                     {s.response_count === 0 && (

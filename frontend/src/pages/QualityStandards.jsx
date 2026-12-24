@@ -61,11 +61,15 @@ export default function QualityStandards() {
   const [kpiImportFile, setKpiImportFile] = useState(null);
   const [kpiImportPreview, setKpiImportPreview] = useState(null);
   const [kpiImportBusy, setKpiImportBusy] = useState(false);
+  const [standardSearch, setStandardSearch] = useState("");
+  const [criteriaSearch, setCriteriaSearch] = useState("");
 
   const activeFramework = frameworks.find((x) => x.id === Number(selected.framework));
   const visibleStandards = useMemo(() => standards.filter((x) => x.framework_id === Number(selected.framework)), [standards, selected.framework]);
   const visibleCriteria = useMemo(() => criteria.filter((x) => x.standard_id === Number(selected.standard)), [criteria, selected.standard]);
   const visibleKpis = useMemo(() => kpis.filter((x) => x.criteria_id === Number(selected.criterion)), [kpis, selected.criterion]);
+  const filteredStandards = useMemo(() => visibleStandards.filter((x) => `${x.code} ${x.name}`.toLowerCase().includes(standardSearch.trim().toLowerCase())), [visibleStandards, standardSearch]);
+  const filteredCriteria = useMemo(() => visibleCriteria.filter((x) => `${x.code} ${x.name}`.toLowerCase().includes(criteriaSearch.trim().toLowerCase())), [visibleCriteria, criteriaSearch]);
 
   const load = useCallback(async () => {
     setStatus("loading");
@@ -172,6 +176,12 @@ export default function QualityStandards() {
       {editable && <button className="btn" type="button" disabled={!frameworkUniversityId} onClick={() => open("framework", null, frameworkUniversityId)}>+ إطار جودة جديد</button>}
     </div>
     {!editable && <p className="banner">وضع العرض فقط. صلاحية framework.manage مطلوبة لإضافة البيانات أو تعديلها.</p>}
+    <section className="quality-overview" aria-label="ملخص بيانات الجودة">
+      <article className="quality-overview__card"><span className="quality-overview__icon">▦</span><div><strong>{frameworks.length}</strong><small>أطر الجودة</small></div></article>
+      <article className="quality-overview__card"><span className="quality-overview__icon quality-overview__icon--blue">▤</span><div><strong>{standards.length}</strong><small>المعايير</small></div></article>
+      <article className="quality-overview__card"><span className="quality-overview__icon quality-overview__icon--teal">◇</span><div><strong>{criteria.length}</strong><small>عناصر المعايير</small></div></article>
+      <article className="quality-overview__card"><span className="quality-overview__icon quality-overview__icon--violet">⌁</span><div><strong>{kpis.length}</strong><small>مؤشرات الأداء</small></div></article>
+    </section>
     {notice && <p className={noticeType === "success" ? "notice notice--success" : "form-error"} role="alert">{noticeType === "success" && <span className="notice__check" aria-hidden="true">✓</span>}{notice}</p>}
     {frameworks.length === 0 ? <section className="step"><h2>لا توجد أطر جودة بعد</h2><p>ابدأ بإضافة إطار جودة، ثم أضف المعايير وعناصرها ومؤشرات الأداء. لم تتم إضافة أي معايير أو مؤشرات افتراضية.</p></section> : <>
       <section className="quality-panel">
@@ -185,13 +195,15 @@ export default function QualityStandards() {
       </section>
       {activeFramework && <section className="quality-panel">
         <div className="quality-panel__head"><h2>2. المعايير</h2><span className="chip">{visibleStandards.length} معيار</span><ItemActions editable={editable} addLabel="إضافة معيار" onAdd={() => open("standard", null, activeFramework.id)} /></div>
-        {visibleStandards.length === 0 ? <p className="empty">لا توجد معايير ضمن هذا الإطار.</p> : <div className="quality-list">{visibleStandards.map((s) => <article key={s.id} className={`quality-row ${Number(selected.standard) === s.id ? "quality-row--active" : ""}`}>
+        <div className="quality-search"><span aria-hidden="true">⌕</span><input type="search" value={standardSearch} onChange={(event) => setStandardSearch(event.target.value)} placeholder="ابحث باسم المعيار أو الكود…" aria-label="البحث في المعايير" /></div>
+        {filteredStandards.length === 0 ? <p className="empty">{visibleStandards.length === 0 ? "لا توجد معايير ضمن هذا الإطار." : "لا توجد نتائج مطابقة للبحث."}</p> : <div className="quality-list">{filteredStandards.map((s) => <article key={s.id} className={`quality-row ${Number(selected.standard) === s.id ? "quality-row--active" : ""}`}>
           <button type="button" className="quality-row__select" onClick={() => { setSelected((v) => ({ ...v, standard: String(s.id), criterion: "" })); setImportFile(null); setImportPreview(null); }}><code dir="ltr">{s.code}</code><strong>{s.name}</strong></button>
           <ItemActions editable={editable} onEdit={() => open("standard", s)} onDelete={() => remove("standard", s)} />
         </article>)}</div>}
       </section>}
       {selected.standard && <section className="quality-panel">
         <div className="quality-panel__head"><h2>3. عناصر المعيار</h2><span className="chip">{visibleCriteria.length} عنصر</span><ItemActions editable={editable} addLabel="إضافة عنصر" onAdd={() => open("criterion", null, Number(selected.standard))} /></div>
+        <div className="quality-search"><span aria-hidden="true">⌕</span><input type="search" value={criteriaSearch} onChange={(event) => setCriteriaSearch(event.target.value)} placeholder="ابحث باسم العنصر أو الكود…" aria-label="البحث في عناصر المعيار" /></div>
         {editable && <div className="step" style={{ marginBottom: 16 }}>
           <h3>استيراد عناصر من Excel</h3>
           <p>ارفع ملف XLSX يحتوي على الأعمدة Code وName، ويمكن إضافة Description وWeight اختياريًا. الخلايا الفارغة للوزن ستظل فارغة.</p>
@@ -207,7 +219,7 @@ export default function QualityStandards() {
             <button className="btn" type="button" disabled={!importPreview.can_commit || importBusy} onClick={commitCriteriaFile}>اعتماد الاستيراد وحفظ العناصر</button>
           </div>}
         </div>}
-        {visibleCriteria.length === 0 ? <p className="empty">لا توجد عناصر لهذا المعيار.</p> : <div className="quality-list">{visibleCriteria.map((c) => <article key={c.id} className={`quality-row ${Number(selected.criterion) === c.id ? "quality-row--active" : ""}`}>
+        {filteredCriteria.length === 0 ? <p className="empty">{visibleCriteria.length === 0 ? "لا توجد عناصر لهذا المعيار." : "لا توجد نتائج مطابقة للبحث."}</p> : <div className="quality-list">{filteredCriteria.map((c) => <article key={c.id} className={`quality-row ${Number(selected.criterion) === c.id ? "quality-row--active" : ""}`}>
           <button type="button" className="quality-row__select" onClick={() => setSelected((v) => ({ ...v, criterion: String(c.id) }))}><code dir="ltr">{c.code}</code><strong>{c.name}</strong>{c.weight != null && <small>الوزن: {c.weight}</small>}</button>
           <ItemActions editable={editable} onEdit={() => open("criterion", c)} onDelete={() => remove("criterion", c)} />
         </article>)}</div>}
