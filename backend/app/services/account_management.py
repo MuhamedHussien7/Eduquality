@@ -222,9 +222,14 @@ def set_user_active(db: Session, *, actor: Users, context: dict,
         ).first()
         if is_admin:
             active_admins = db.execute(
-                select(func.count(Users.id)).join(UserRoles, UserRoles.user_id == Users.id)
+                select(func.count(func.distinct(Users.id)))
+                .join(UserRoles, UserRoles.user_id == Users.id)
                 .join(Roles, Roles.id == UserRoles.role_id)
-                .where(Users.is_active.is_(True), Roles.code == "super_admin")
+                .where(
+                    Users.is_active.is_(True),
+                    Roles.code == "super_admin",
+                    Roles.university_id.is_(None),
+                )
             ).scalar_one()
             if active_admins <= 1:
                 raise AccountManagementError("cannot_disable_last_super_admin", 409)
