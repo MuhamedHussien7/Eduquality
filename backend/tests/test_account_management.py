@@ -225,7 +225,7 @@ def test_deactivating_delegated_quality_officer_revokes_user_management_access(
 
 
 
-def test_user_names_cannot_be_cleared_or_set_to_whitespace(client, make_user, world):
+def test_user_names_cannot_be_cleared_or_set_to_whitespace(client, make_user, world, university_id):
     admin_email = make_user("super_admin")
     target_email = make_user(
         "dept_head", faculty_id=world["faculty_id"], department_id=world["department_id"]
@@ -243,6 +243,21 @@ def test_user_names_cannot_be_cleared_or_set_to_whitespace(client, make_user, wo
     )
     assert null_name.status_code == 422
     assert blank_name.status_code == 422
+
+    blank_invitation_name = client.post(
+        "/api/v1/users",
+        headers=admin_headers,
+        json={
+            "email": "blank.invitation.name@example.com",
+            "first_name": "   ",
+            "last_name": "Valid",
+            "role_code": "dept_head",
+            "university_id": university_id,
+            "faculty_id": world["faculty_id"],
+            "department_id": world["department_id"],
+        },
+    )
+    assert blank_invitation_name.status_code == 422
 
     with SessionLocal() as db:
         target = db.get(Users, target_id)
