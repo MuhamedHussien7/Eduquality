@@ -288,3 +288,44 @@ def test_delegated_manager_only_receives_assignable_roles(client, make_user, wor
             UserManagementDelegations.id == delegation_id
         ))
         db.commit()
+
+def test_deactivating_pending_invitation_revokes_acceptance(client, make_user, world, university_id, monkeypatch):
+    admin_headers = auth(client, make_user("super_admin"))
+    delivered = {}
+    monkeypatch.setattr(
+        "app.services.account_management.send_invitation_email",
+        lambda **kwargs: delivered.update(kwargs),
+    )
+    email = "deactivated.pending@example.com"
+    try:
+        created = client.post("/api/v1/users", headers=admin_headers, json={
+            "email": email, "first_name": "Pending", "last_name": "Invite",
+            "role_code": "dept_head", "university_id": university_id,
+            "faculty_id": world["faculty_id"], "department_id": world["department_id"],
+        })
+        assert created.status_code == 201
+        token = parse_qs(urlparse(delivered["invitation_url"]).query)["token"][0]
+        user_id = created.json()["id"]
+
+        deactivated = client.patch(
+            f"/api/v1/users/{user_id}/status",
+            headers=admin_headers,
+            json={"is_active": False},
+        )
+        assert deactivated.status_code == 200
+
+        accepted = client.post("/api/v1/users/invitations/accept", json={
+            "token": token, "password": "SecureTestPassword123",
+        })
+        assert accepted.status_code == 400
+        with SessionLocal() as db:
+            invitation = db.scalars(
+                select(UserInvitations).where(UserInvitations.user_id == user_id)
+            ).one()
+            assert invitation.revoked_at is not None
+            user = db.get(Users, user_id)
+            assert user.is_active is False
+            assert user.is_verified is False
+    finally:
+        _remove_invited_account(email)
+
