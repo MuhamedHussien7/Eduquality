@@ -127,7 +127,6 @@ def _target(db: Session, user_id: int, actor: Users, context: dict) -> Users:
             fresh_context = get_user_management_context(db, actor.id)
         except UserManagementAccessError as exc:
             raise AccountManagementError("user_management_access_denied", 403) from exc
-        context.clear()
         context.update(fresh_context)
     assignments = db.execute(
         select(Roles.code, UserRoles.university_id, UserRoles.faculty_id)
@@ -526,8 +525,8 @@ def list_quality_officer_assignments(db: Session) -> list[dict]:
 
 
 def grant_user_management_delegation(db: Session, *, actor: Users, user_role_id: int):
-    assignment = db.execute(select(UserRoles.id)
-        .join(Users, Users.id == UserRoles.user_id)
+    assignment = db.execute(select(Users.id)
+        .join(UserRoles, UserRoles.user_id == Users.id)
         .join(Roles, Roles.id == UserRoles.role_id)
         .join(Faculties, Faculties.id == UserRoles.faculty_id)
         .where(
@@ -536,7 +535,8 @@ def grant_user_management_delegation(db: Session, *, actor: Users, user_role_id:
             Roles.scope_level == "faculty", Roles.university_id.is_(None),
             UserRoles.university_id.is_not(None), UserRoles.faculty_id.is_not(None),
             Faculties.university_id == UserRoles.university_id,
-        )).first()
+        )
+        .with_for_update(of=Users)).first()
     if assignment is None:
         raise AccountManagementError("invalid_quality_officer_assignment")
     active = db.scalars(select(UserManagementDelegations).where(
