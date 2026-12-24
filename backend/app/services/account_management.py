@@ -218,7 +218,11 @@ def set_user_active(db: Session, *, actor: Users, context: dict,
     if not is_active:
         is_admin = db.execute(
             select(UserRoles.id).join(Roles, Roles.id == UserRoles.role_id)
-            .where(UserRoles.user_id == user.id, Roles.code == "super_admin").limit(1)
+            .where(
+                UserRoles.user_id == user.id,
+                Roles.code == "super_admin",
+                Roles.university_id.is_(None),
+            ).limit(1)
         ).first()
         if is_admin:
             active_admins = db.execute(
@@ -274,7 +278,11 @@ def change_user_role(db: Session, *, actor: Users, context: dict, user_id: int,
                 select(func.count(func.distinct(Users.id)))
                 .join(UserRoles, UserRoles.user_id == Users.id)
                 .join(Roles, Roles.id == UserRoles.role_id)
-                .where(Users.is_active.is_(True), Roles.code == "super_admin")
+                .where(
+                    Users.is_active.is_(True),
+                    Roles.code == "super_admin",
+                    Roles.university_id.is_(None),
+                )
             ).scalar_one()
             if active_admins <= 1:
                 raise AccountManagementError("cannot_remove_last_super_admin", 409)
