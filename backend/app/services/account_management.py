@@ -95,6 +95,11 @@ def _assert_scope(context: dict, scope: dict) -> None:
 def _refresh_delegated_manager_context(db: Session, actor: Users, context: dict) -> None:
     if context["is_super_admin"]:
         return
+    current_actor = db.scalars(
+        select(Users).where(Users.id == actor.id).with_for_update()
+    ).first()
+    if current_actor is None or not current_actor.is_active:
+        raise AccountManagementError("user_management_access_denied", 403)
     active_delegation = db.execute(
         select(UserManagementDelegations.id)
         .join(UserRoles, UserRoles.id == UserManagementDelegations.user_role_id)
