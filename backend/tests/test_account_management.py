@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import delete, select
 
 from app.core.database import SessionLocal
-from app.models import Roles, UserInvitations, UserManagementDelegations, UserRoles, Users
+from app.models import Programs, Roles, UserInvitations, UserManagementDelegations, UserRoles, Users
 from app.services.account_management import (
     AccountManagementError, grant_user_management_delegation,
     revoke_user_management_delegation,
@@ -403,12 +403,14 @@ def test_student_and_employee_identifiers_cannot_be_blank(
     client, make_user, world, university_id
 ):
     admin_headers = auth(client, make_user("super_admin"))
+    with SessionLocal() as db:
+        program_id = db.scalar(select(Programs.id).where(Programs.code == world["prog"]))
     student = client.post("/api/v1/users", headers=admin_headers, json={
         "email": "blank.student.code@example.com",
         "first_name": "Blank", "last_name": "Student",
         "role_code": "student", "university_id": university_id,
         "faculty_id": world["faculty_id"], "department_id": world["department_id"],
-        "program_id": world["program_id"], "student_code": "   ",
+        "program_id": program_id, "student_code": "   ",
     })
     faculty_member = client.post("/api/v1/users", headers=admin_headers, json={
         "email": "blank.employee.code@example.com",
