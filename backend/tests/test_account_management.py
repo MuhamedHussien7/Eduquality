@@ -222,3 +222,29 @@ def test_deactivating_delegated_quality_officer_revokes_user_management_access(
             UserManagementDelegations.id == delegation_id
         ))
         db.commit()
+
+
+
+def test_user_names_cannot_be_cleared_or_set_to_whitespace(client, make_user, world):
+    admin_email = make_user("super_admin")
+    target_email = make_user(
+        "dept_head", faculty_id=world["faculty_id"], department_id=world["department_id"]
+    )
+    admin_headers = auth(client, admin_email)
+    with SessionLocal() as db:
+        target = db.scalars(select(Users).where(Users.email == target_email)).one()
+        target_id = target.id
+
+    null_name = client.patch(
+        f"/api/v1/users/{target_id}", headers=admin_headers, json={"first_name": None}
+    )
+    blank_name = client.patch(
+        f"/api/v1/users/{target_id}", headers=admin_headers, json={"last_name": "   "}
+    )
+    assert null_name.status_code == 422
+    assert blank_name.status_code == 422
+
+    with SessionLocal() as db:
+        target = db.get(Users, target_id)
+        assert target.first_name == "Test"
+        assert target.last_name == "User"
