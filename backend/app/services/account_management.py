@@ -529,7 +529,28 @@ def list_quality_officer_assignments(db: Session) -> list[dict]:
     } for r in rows]
 
 
+def _lock_and_assert_super_admin(db: Session, actor: Users) -> None:
+    current_actor = db.scalars(
+        select(Users).where(Users.id == actor.id).with_for_update()
+    ).first()
+    if current_actor is None or not current_actor.is_active:
+        raise AccountManagementError("super_admin_required", 403)
+    is_admin = db.execute(
+        select(UserRoles.id)
+        .join(Roles, Roles.id == UserRoles.role_id)
+        .where(
+            UserRoles.user_id == current_actor.id,
+            Roles.code == "super_admin",
+            Roles.university_id.is_(None),
+        )
+        .limit(1)
+    ).first()
+    if is_admin is None:
+        raise AccountManagementError("super_admin_required", 403)
+
+
 def grant_user_management_delegation(db: Session, *, actor: Users, user_role_id: int):
+    _lock_and_assert_super_admin(db, actor)
     assignment = db.execute(select(Users.id)
         .join(UserRoles, UserRoles.user_id == Users.id)
         .join(Roles, Roles.id == UserRoles.role_id)
@@ -564,6 +585,7 @@ def grant_user_management_delegation(db: Session, *, actor: Users, user_role_id:
 
 
 def revoke_user_management_delegation(db: Session, *, actor: Users, delegation_id: int) -> None:
+    _lock_and_assert_super_admin(db, actor)
     delegation = db.scalars(
         select(UserManagementDelegations)
         .where(UserManagementDelegations.id == delegation_id)
