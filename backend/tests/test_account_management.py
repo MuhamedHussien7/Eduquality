@@ -8,7 +8,7 @@ from app.core.config import Settings
 from app.core.database import SessionLocal
 from app.models import Programs, Roles, UserInvitations, UserManagementDelegations, UserRoles, Users
 from app.services.account_management import (
-    AccountManagementError, grant_user_management_delegation,
+    AccountManagementError, create_invited_user, grant_user_management_delegation,
     revoke_user_management_delegation, update_basic_details,
 )
 from app.services.user_management import UserManagementAccessError, get_user_management_context
@@ -115,7 +115,7 @@ def test_super_admin_can_grant_and_revoke_delegation(make_user, world, universit
         db.commit()
 
 
-def test_stale_delegated_context_is_rejected_after_revocation(make_user, world):
+def test_stale_delegated_context_is_rejected_after_revocation(make_user, world, university_id):
     admin_email = make_user("super_admin")
     officer_email = make_user("quality_officer", faculty_id=world["faculty_id"])
     target_email = make_user(
@@ -146,6 +146,14 @@ def test_stale_delegated_context_is_rejected_after_revocation(make_user, world):
                 update_basic_details(
                     db, actor=officer, context=stale_context, user_id=target_id,
                     changes={"first_name": "Should Not Apply"},
+                )
+            with pytest.raises(AccountManagementError, match="user_management_access_denied"):
+                create_invited_user(
+                    db, actor=officer, context=stale_context,
+                    email="stale.delegation@example.com", first_name="Stale",
+                    last_name="Delegation", phone=None, role_code="dept_head",
+                    university_id=university_id, faculty_id=world["faculty_id"],
+                    department_id=world["department_id"], program_id=None,
                 )
     finally:
         with SessionLocal() as db:
