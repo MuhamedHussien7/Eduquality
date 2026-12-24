@@ -4,6 +4,7 @@ from urllib.parse import urlparse, parse_qs
 import pytest
 from sqlalchemy import delete, select
 
+from app.core.config import Settings
 from app.core.database import SessionLocal
 from app.models import Programs, Roles, UserInvitations, UserManagementDelegations, UserRoles, Users
 from app.services.account_management import (
@@ -460,3 +461,11 @@ def test_expired_invitation_cannot_be_accepted(client, make_user, world, univers
             assert user.is_verified is False
     finally:
         _remove_invited_account(email)
+
+
+
+def test_invitation_ttl_must_be_positive():
+    with pytest.raises(ValueError):
+        Settings(invitation_ttl_hours=0)
+    with pytest.raises(ValueError):
+        Settings(invitation_ttl_hours=-1)
