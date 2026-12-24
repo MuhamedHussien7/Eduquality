@@ -193,7 +193,21 @@ def list_managed_users(db: Session, context: dict) -> list[Users]:
             (UserRoles.university_id == university_id) & UserRoles.faculty_id.in_(faculty_ids)
             for university_id, faculty_ids in context["faculty_ids_by_university"].items()
         ]
-        stmt = stmt.where(Roles.code.in_(MANAGEABLE_ROLE_CODES), or_(*scopes))
+        in_scope_assignment = or_(*scopes)
+        disallowed_assignment = select(UserRoles.id).join(
+            Roles, Roles.id == UserRoles.role_id
+        ).where(
+            UserRoles.user_id == Users.id,
+            or_(
+                Roles.code.notin_(MANAGEABLE_ROLE_CODES),
+                ~in_scope_assignment,
+            ),
+        ).exists()
+        stmt = stmt.where(
+            Roles.code.in_(MANAGEABLE_ROLE_CODES),
+            in_scope_assignment,
+            ~disallowed_assignment,
+        )
     return db.scalars(stmt.distinct().order_by(Users.id.desc())).all()
 
 
