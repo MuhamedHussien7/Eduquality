@@ -239,7 +239,8 @@ export default function UserManagement() {
                 <select aria-label="تغيير الدور" defaultValue="" disabled={u.id === currentUser?.id} onChange={(e) => changeRole(u, e.target.value)}>
                   <option value="">تغيير الدور</option>{roles.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
                 </select>
-                {!u.is_active && <><button className="btn btn--small btn--ghost" onClick={() => resend(u)}>إعادة إرسال الدعوة</button>{u.pending_invitation_id && <button className="btn btn--small btn--danger" onClick={async () => { try { await api.cancelInvitation(u.id, u.pending_invitation_id); setMessage("تم إلغاء الدعوة."); await load(); } catch (err) { setError(err.detail || "تعذر إلغاء الدعوة."); } }}>إلغاء الدعوة</button>}</>}
+                {!u.is_active && !u.is_verified && <button className="btn btn--small btn--ghost" onClick={() => resend(u)}>إعادة إرسال الدعوة</button>}
+                {!u.is_active && u.pending_invitation_id && <button className="btn btn--small btn--danger" onClick={async () => { try { await api.cancelInvitation(u.id, u.pending_invitation_id); setMessage("تم إلغاء الدعوة."); await load(); } catch (err) { setError(err.detail || "تعذر إلغاء الدعوة."); } }}>إلغاء الدعوة</button>
                 {(u.is_active || u.is_verified) && <button className="btn btn--small btn--ghost" disabled={u.id === currentUser?.id} onClick={() => changeStatus(u)}>{u.is_active ? "تعطيل" : "إعادة تفعيل"}</button>}
               </td>
             </tr>)}</tbody>
