@@ -13,6 +13,7 @@ from app.models import (
     UserInvitations, UserManagementDelegations, UserRoles, Universities, Users,
 )
 from app.services.invitation_email import InvitationEmailError, send_invitation_email
+from app.services.user_management import UserManagementAccessError, get_user_management_context
 
 
 MANAGEABLE_ROLE_CODES = {"student", "faculty_member", "dept_head"}
