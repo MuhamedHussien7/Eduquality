@@ -150,7 +150,8 @@ def create_invited_user(db: Session, *, actor: Users, context: dict, email: str,
     _assert_scope(context, scope)
     student_code = student_code.strip() if isinstance(student_code, str) else None
     employee_code = employee_code.strip() if isinstance(employee_code, str) else None
-    phone = phone.strip() or None if isinstance(phone, str) else phone
+    if isinstance(phone, str):
+        phone = phone.strip() or None
     if role_code == "student" and not student_code:
         raise AccountManagementError("student_code_required")
     if role_code == "faculty_member" and not employee_code:
