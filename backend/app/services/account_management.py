@@ -92,6 +92,37 @@ def _assert_scope(context: dict, scope: dict) -> None:
         raise AccountManagementError("academic_scope_forbidden", 403)
 
 
+def _refresh_delegated_manager_context(db: Session, actor: Users, context: dict) -> None:
+    if context["is_super_admin"]:
+        return
+    active_delegation = db.execute(
+        select(UserManagementDelegations.id)
+        .join(UserRoles, UserRoles.id == UserManagementDelegations.user_role_id)
+        .join(Roles, Roles.id == UserRoles.role_id)
+        .join(Faculties, Faculties.id == UserRoles.faculty_id)
+        .join(Users, Users.id == UserRoles.user_id)
+        .where(
+            UserRoles.user_id == actor.id,
+            Roles.code == "quality_officer",
+            Roles.scope_level == "faculty",
+            Roles.university_id.is_(None),
+            UserRoles.university_id.is_not(None),
+            UserRoles.faculty_id.is_not(None),
+            Faculties.university_id == UserRoles.university_id,
+            Users.is_active.is_(True),
+            UserManagementDelegations.is_active.is_(True),
+            UserManagementDelegations.revoked_at.is_(None),
+        )
+        .with_for_update(of=UserManagementDelegations)
+    ).first()
+    if active_delegation is None:
+        raise AccountManagementError("user_management_access_denied", 403)
+    try:
+        context.update(get_user_management_context(db, actor.id))
+    except UserManagementAccessError as exc:
+        raise AccountManagementError("user_management_access_denied", 403) from exc
+
+
 def _target(db: Session, user_id: int, actor: Users, context: dict) -> Users:
     if user_id == actor.id:
         raise AccountManagementError("cannot_manage_self", 403)
@@ -100,34 +131,7 @@ def _target(db: Session, user_id: int, actor: Users, context: dict) -> Users:
     ).first()
     if user is None:
         raise AccountManagementError("user_not_found", 404)
-    if not context["is_super_admin"]:
-        active_delegation = db.execute(
-            select(UserManagementDelegations.id)
-            .join(UserRoles, UserRoles.id == UserManagementDelegations.user_role_id)
-            .join(Roles, Roles.id == UserRoles.role_id)
-            .join(Faculties, Faculties.id == UserRoles.faculty_id)
-            .join(Users, Users.id == UserRoles.user_id)
-            .where(
-                UserRoles.user_id == actor.id,
-                Roles.code == "quality_officer",
-                Roles.scope_level == "faculty",
-                Roles.university_id.is_(None),
-                UserRoles.university_id.is_not(None),
-                UserRoles.faculty_id.is_not(None),
-                Faculties.university_id == UserRoles.university_id,
-                Users.is_active.is_(True),
-                UserManagementDelegations.is_active.is_(True),
-                UserManagementDelegations.revoked_at.is_(None),
-            )
-            .with_for_update(of=UserManagementDelegations)
-        ).first()
-        if active_delegation is None:
-            raise AccountManagementError("user_management_access_denied", 403)
-        try:
-            fresh_context = get_user_management_context(db, actor.id)
-        except UserManagementAccessError as exc:
-            raise AccountManagementError("user_management_access_denied", 403) from exc
-        context.update(fresh_context)
+    _refresh_delegated_manager_context(db, actor, context)
     assignments = db.execute(
         select(Roles.code, UserRoles.university_id, UserRoles.faculty_id)
         .join(UserRoles, UserRoles.role_id == Roles.id)
@@ -169,6 +173,7 @@ def create_invited_user(db: Session, *, actor: Users, context: dict, email: str,
                         department_id: int | None, program_id: int | None,
                         student_code: str | None = None,
                         employee_code: str | None = None) -> Users:
+    _refresh_delegated_manager_context(db, actor, context)
     allowed = ALL_SYSTEM_ROLE_CODES if context["is_super_admin"] else MANAGEABLE_ROLE_CODES
     if role_code not in allowed:
         raise AccountManagementError("role_not_assignable", 403)
