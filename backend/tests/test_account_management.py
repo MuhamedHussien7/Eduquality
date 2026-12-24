@@ -263,3 +263,28 @@ def test_user_names_cannot_be_cleared_or_set_to_whitespace(client, make_user, wo
         target = db.get(Users, target_id)
         assert target.first_name == "Test"
         assert target.last_name == "User"
+
+
+
+def test_delegated_manager_only_receives_assignable_roles(client, make_user, world):
+    admin_email = make_user("super_admin")
+    officer_email = make_user("quality_officer", faculty_id=world["faculty_id"])
+    with SessionLocal() as db:
+        admin = db.scalars(select(Users).where(Users.email == admin_email)).one()
+        officer = db.scalars(select(Users).where(Users.email == officer_email)).one()
+        assignment_id = db.scalar(select(UserRoles.id).where(UserRoles.user_id == officer.id))
+        delegation = grant_user_management_delegation(
+            db, actor=admin, user_role_id=assignment_id
+        )
+        delegation_id = delegation.id
+
+    response = client.get("/api/v1/roles", headers=auth(client, officer_email))
+    assert response.status_code == 200
+    role_codes = {row["code"] for row in response.json()}
+    assert role_codes == {"student", "faculty_member", "dept_head"}
+
+    with SessionLocal() as db:
+        db.execute(delete(UserManagementDelegations).where(
+            UserManagementDelegations.id == delegation_id
+        ))
+        db.commit()
