@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import require_user_management_access
 from app.core.database import get_db
 from app.core.security import MAX_PASSWORD_BYTES
-from app.models import Roles, Users
+from app.models import Roles, UserInvitations, Users
 from app.services.account_management import (
     AccountManagementError, accept_user_invitation, cancel_user_invitation,
     change_user_role, create_invited_user, grant_user_management_delegation,
@@ -76,6 +76,7 @@ class UserOut(BaseModel):
     is_verified: bool
     role_codes: list[str]
     roles: list[dict]
+    pending_invitation_id: int | None = None
 
 
 class RoleOut(BaseModel):
@@ -105,10 +106,16 @@ def _raise(exc: AccountManagementError):
 
 def _user_out(db: Session, user: Users) -> UserOut:
     roles = get_user_roles(db, user.id)
+    pending = db.scalars(select(UserInvitations).where(
+        UserInvitations.user_id == user.id,
+        UserInvitations.accepted_at.is_(None),
+        UserInvitations.revoked_at.is_(None),
+    ).order_by(UserInvitations.created_at.desc())).first()
     return UserOut(
         id=user.id, email=user.email, first_name=user.first_name, last_name=user.last_name,
         phone=user.phone, is_active=user.is_active, is_verified=user.is_verified,
         role_codes=[r["code"] for r in roles], roles=roles,
+        pending_invitation_id=pending.id if pending else None,
     )
 
 
