@@ -583,12 +583,12 @@ def grant_user_management_delegation(db: Session, *, actor: Users, user_role_id:
         user_role_id=user_role_id, granted_by=actor.id, is_active=True,
     )
     db.add(delegation)
-    db.flush()
-    _audit(
-        db, actor.id, "user_management.delegation.grant", delegation.id,
-        f"user_role_id={user_role_id}", entity_type="user_management_delegation",
-    )
     try:
+        db.flush()
+        _audit(
+            db, actor.id, "user_management.delegation.grant", delegation.id,
+            f"user_role_id={user_role_id}", entity_type="user_management_delegation",
+        )
         db.commit()
     except IntegrityError as exc:
         db.rollback()
