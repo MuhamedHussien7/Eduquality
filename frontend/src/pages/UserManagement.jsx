@@ -220,14 +220,14 @@ export default function UserManagement() {
           <table className="data-table"><thead><tr><th>المستخدم</th><th>البريد</th><th>الأدوار</th><th>الحالة</th><th>إجراءات</th></tr></thead>
             <tbody>{users.map((u) => <tr key={u.id}>
               <td>{u.first_name} {u.last_name}</td><td>{u.email}</td><td>{u.role_codes.join("، ")}</td>
-              <td>{u.is_active ? "نشط" : "بانتظار التفعيل"}</td>
+              <td>{u.is_active ? "نشط" : u.is_verified ? "معطل" : "بانتظار التفعيل"}</td>
               <td className="actions">
                 <button className="btn btn--small btn--ghost" onClick={() => editBasic(u)}>تعديل البيانات</button>
                 <select aria-label="تغيير الدور" defaultValue="" onChange={(e) => changeRole(u, e.target.value)}>
                   <option value="">تغيير الدور</option>{roles.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
                 </select>
                 {!u.is_active && <><button className="btn btn--small btn--ghost" onClick={() => resend(u)}>إعادة إرسال الدعوة</button>{u.pending_invitation_id && <button className="btn btn--small btn--danger" onClick={async () => { try { await api.cancelInvitation(u.id, u.pending_invitation_id); setMessage("تم إلغاء الدعوة."); await load(); } catch (err) { setError(err.detail || "تعذر إلغاء الدعوة."); } }}>إلغاء الدعوة</button>}</>}
-                <button className="btn btn--small btn--ghost" onClick={() => changeStatus(u)}>{u.is_active ? "تعطيل" : "تفعيل"}</button>
+                {(u.is_active || u.is_verified) && <button className="btn btn--small btn--ghost" onClick={() => changeStatus(u)}>{u.is_active ? "تعطيل" : "إعادة تفعيل"}</button>}
               </td>
             </tr>)}</tbody>
           </table>
