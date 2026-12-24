@@ -207,22 +207,22 @@ def create_invited_user(db: Session, *, actor: Users, context: dict, email: str,
         first_name=first_name.strip(), last_name=last_name.strip(), phone=phone,
         is_active=False, is_verified=False,
     )
-    db.add(user)
-    db.flush()
-    db.add(UserRoles(user_id=user.id, role_id=role.id, assigned_by=actor.id, **scope))
-    if role_code == "student":
-        db.add(Students(
-            user_id=user.id, university_id=university_id,
-            student_code=student_code.strip(), program_id=program_id,
-        ))
-    if role_code == "faculty_member":
-        db.add(FacultyMembers(
-            user_id=user.id, university_id=university_id,
-            employee_code=employee_code.strip(), department_id=department_id,
-        ))
-    invitation, raw = _new_invitation(db, user, actor.id)
-    _audit(db, actor.id, "user.invitation.create", user.id, f"role={role_code}")
     try:
+        db.add(user)
+        db.flush()
+        db.add(UserRoles(user_id=user.id, role_id=role.id, assigned_by=actor.id, **scope))
+        if role_code == "student":
+            db.add(Students(
+                user_id=user.id, university_id=university_id,
+                student_code=student_code.strip(), program_id=program_id,
+            ))
+        if role_code == "faculty_member":
+            db.add(FacultyMembers(
+                user_id=user.id, university_id=university_id,
+                employee_code=employee_code.strip(), department_id=department_id,
+            ))
+        invitation, raw = _new_invitation(db, user, actor.id)
+        _audit(db, actor.id, "user.invitation.create", user.id, f"role={role_code}")
         db.commit()
     except IntegrityError as exc:
         db.rollback()
