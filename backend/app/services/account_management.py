@@ -258,6 +258,21 @@ def change_user_role(db: Session, *, actor: Users, context: dict, user_id: int,
     allowed = ALL_SYSTEM_ROLE_CODES if context["is_super_admin"] else MANAGEABLE_ROLE_CODES
     if role_code not in allowed:
         raise AccountManagementError("role_not_assignable", 403)
+    if role_code != "super_admin" and user.is_active:
+        target_is_super_admin = db.execute(
+            select(UserRoles.id).join(Roles, Roles.id == UserRoles.role_id)
+            .where(UserRoles.user_id == user.id, Roles.code == "super_admin")
+            .limit(1)
+        ).first()
+        if target_is_super_admin:
+            active_admins = db.execute(
+                select(func.count(func.distinct(Users.id)))
+                .join(UserRoles, UserRoles.user_id == Users.id)
+                .join(Roles, Roles.id == UserRoles.role_id)
+                .where(Users.is_active.is_(True), Roles.code == "super_admin")
+            ).scalar_one()
+            if active_admins <= 1:
+                raise AccountManagementError("cannot_remove_last_super_admin", 409)
     role, scope = _role_and_scope(
         db, role_code=role_code, university_id=university_id, faculty_id=faculty_id,
         department_id=department_id, program_id=program_id,
