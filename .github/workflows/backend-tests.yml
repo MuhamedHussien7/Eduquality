@@ -58,6 +58,7 @@ jobs:
       - name: Run backend test suite
         working-directory: backend
         env:
+          APP_ENV: test
           POSTGRES_USER: eduquality
           POSTGRES_PASSWORD: eduquality
           POSTGRES_DB: eduquality_test
