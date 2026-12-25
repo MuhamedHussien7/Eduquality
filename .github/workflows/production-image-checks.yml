@@ -1,0 +1,32 @@
+name: Production Image Checks
+
+on:
+  push:
+    branches:
+      - test/phase-1-isolated-qa
+
+permissions:
+  contents: read
+
+jobs:
+  production-images:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate production Compose configuration
+        env:
+          POSTGRES_PASSWORD: ci-production-db-password-not-used
+          SECRET_KEY: ci-production-secret-key-with-at-least-32-characters
+          CORS_ORIGINS: https://app.example.com
+          ALLOWED_HOSTS: app.example.com
+          GOOGLE_REDIRECT_URI: https://app.example.com/api/v1/auth/google/callback
+          FRONTEND_BASE_URL: https://app.example.com
+        run: docker compose -f docker-compose.production.yml config --quiet
+
+      - name: Build production backend image
+        run: docker build -f backend/Dockerfile.prod -t eduquality-api:ci ./backend
+
+      - name: Build production frontend image
+        run: docker build -f frontend/Dockerfile.prod -t eduquality-web:ci ./frontend
