@@ -719,3 +719,36 @@ def test_delegated_manager_cannot_see_accounts_in_another_faculty(
             UserManagementDelegations.id == delegation_id
         ))
         db.commit()
+
+def test_expired_invitation_is_not_reported_as_pending(
+    client, make_user, world, university_id, monkeypatch
+):
+    admin_headers = auth(client, make_user("super_admin"))
+    monkeypatch.setattr(
+        "app.services.account_management.send_invitation_email",
+        lambda **kwargs: None,
+    )
+    email = "expired.pending@example.com"
+    try:
+        created = client.post("/api/v1/users", headers=admin_headers, json={
+            "email": email, "first_name": "Expired", "last_name": "Invite",
+            "role_code": "dept_head", "university_id": university_id,
+            "faculty_id": world["faculty_id"], "department_id": world["department_id"],
+        })
+        assert created.status_code == 201
+        user_id = created.json()["id"]
+        assert created.json()["pending_invitation_id"] is not None
+
+        with SessionLocal() as db:
+            invitation = db.scalars(
+                select(UserInvitations).where(UserInvitations.user_id == user_id)
+            ).one()
+            invitation.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+            db.commit()
+
+        response = client.get("/api/v1/users", headers=admin_headers)
+        assert response.status_code == 200
+        user = next(row for row in response.json() if row["id"] == user_id)
+        assert user["pending_invitation_id"] is None
+    finally:
+        _remove_invited_account(email)
