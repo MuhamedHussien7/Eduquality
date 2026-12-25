@@ -215,12 +215,12 @@ export default function UserManagement() {
         </div>
         <form className="form-grid user-invite-form" onSubmit={submit}>
           <div className="user-invite-grid">
+            <label>الاسم الأول<input required maxLength={100} value={form.first_name} onChange={(e) => update("first_name", e.target.value)} /></label>
+            <label>اسم العائلة<input required maxLength={100} value={form.last_name} onChange={(e) => update("last_name", e.target.value)} /></label>
             <label>البريد الإلكتروني<input type="email" required value={form.email} onChange={(e) => update("email", e.target.value)} /></label>
             <label>الدور<select value={form.role_code} onChange={(e) => update("role_code", e.target.value)}>
               {roles.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
             </select></label>
-            <label>الاسم الأول<input required maxLength={100} value={form.first_name} onChange={(e) => update("first_name", e.target.value)} /></label>
-            <label>اسم العائلة<input required maxLength={100} value={form.last_name} onChange={(e) => update("last_name", e.target.value)} /></label>
             <label>رقم الهاتف<input maxLength={30} value={form.phone} onChange={(e) => update("phone", e.target.value)} /></label>
             <label>الجامعة<select required value={form.university_id} onChange={(e) => update("university_id", e.target.value)}>
               <option value="">اختر الجامعة</option>{universities.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
