@@ -2550,8 +2550,10 @@ a.btn {
 }
 
 
-/* ---------- Academic Structure: Keep Delete Actions Visible ---------- */
-.main--wide .tree .actions .btn--danger {
+/* ---------- Global Delete Button Visibility ---------- */
+.btn--danger,
+button.btn--danger,
+a.btn--danger {
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff !important;
   background: #dc2626 !important;
@@ -2560,7 +2562,9 @@ a.btn {
   box-shadow: 0 2px 7px rgba(220, 38, 38, 0.16);
 }
 
-.main--wide .tree .actions .btn--danger:hover:not(:disabled) {
+.btn--danger:hover:not(:disabled),
+button.btn--danger:hover:not(:disabled),
+a.btn--danger:hover {
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff !important;
   background: #b91c1c !important;
