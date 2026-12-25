@@ -2737,7 +2737,7 @@ a.btn--danger:hover {
   display: block;
   width: 100%;
   min-height: 49px;
-  padding: 10px 14px 10px 76px;
+  padding: 10px 14px 10px 82px;
   border: 1px solid #d7e0ee;
   border-radius: 10px;
   background: #fbfcff;
@@ -2755,16 +2755,21 @@ a.btn--danger:hover {
 .activation__input-wrap input::placeholder { color: #9aa7ba; }
 .activation__visibility {
   position: absolute;
-  inset-inline-start: 12px;
+  left: 12px;
+  right: auto;
   top: 50%;
+  z-index: 2;
   transform: translateY(-50%);
+  min-width: 54px;
   border: 0;
-  padding: 4px 5px;
+  padding: 5px 7px;
   background: transparent;
   color: #5575b5;
   font: inherit;
   font-size: .76rem;
   font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
   cursor: pointer;
 }
 .activation__visibility:hover { color: #2457d6; }
