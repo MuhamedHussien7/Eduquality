@@ -24,6 +24,7 @@ export default function UserManagement() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [invitationUrl, setInvitationUrl] = useState("");
 
   const facultyOptions = useMemo(
     () => faculties.filter((f) => !form.university_id || String(f.university_id) === String(form.university_id)),
@@ -80,9 +81,14 @@ export default function UserManagement() {
         phone: form.phone || null, student_code: form.student_code || null,
         employee_code: form.employee_code || null,
       };
-      await api.inviteUser(payload);
+      const created = await api.inviteUser(payload);
       setForm(emptyForm);
-      setMessage("تم إنشاء الحساب وإرسال دعوة التفعيل عبر البريد الإلكتروني.");
+      if (created.invitation_url) {
+        setInvitationUrl(created.invitation_url);
+        setMessage("تم إنشاء الدعوة. افتح الرابط التالي لإكمال تفعيل الحساب في وضع التطوير المحلي.");
+      } else {
+        setMessage("تم إنشاء الحساب وإرسال دعوة التفعيل عبر البريد الإلكتروني.");
+      }
       await load();
     } catch (err) { setError(err.detail || "تعذر إنشاء الدعوة."); }
     finally { setBusy(false); }
@@ -97,8 +103,13 @@ export default function UserManagement() {
   const resend = async (target) => {
     setError(""); setMessage("");
     try {
-      await api.resendInvitation(target.id);
-      setMessage("تم إرسال دعوة جديدة وإلغاء الرابط السابق.");
+      const result = await api.resendInvitation(target.id);
+      if (result.invitation_url) {
+        setInvitationUrl(result.invitation_url);
+        setMessage("تم إنشاء رابط دعوة جديد وإلغاء الرابط السابق.");
+      } else {
+        setMessage("تم إرسال دعوة جديدة وإلغاء الرابط السابق.");
+      }
       await load();
     } catch (err) { setError(err.detail || "تعذر إعادة إرسال الدعوة."); }
   };
@@ -176,6 +187,11 @@ export default function UserManagement() {
         <p className="muted">إنشاء الحسابات بالدعوات وإدارة المستخدمين داخل النطاق المصرح به.</p></div></div>
       {error && <div className="notice notice--error" role="alert">{error}</div>}
       {message && <div className="notice notice--success" role="status">{message}</div>}
+      {invitationUrl && <div className="notice notice--success" role="status">
+        <strong>رابط دعوة التطوير المحلي</strong>
+        <p><a href={invitationUrl} target="_blank" rel="noopener noreferrer">{invitationUrl}</a></p>
+        <button type="button" className="btn btn--small btn--ghost" onClick={() => navigator.clipboard.writeText(invitationUrl)}>نسخ رابط الدعوة</button>
+      </div>}
 
       {isSuperAdmin && <section className="card" style={{ padding: 22, marginBottom: 20 }}>
         <h2>تفويض صلاحية إدارة الحسابات</h2>
