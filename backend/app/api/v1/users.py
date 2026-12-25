@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, EmailStr, Field
@@ -110,6 +110,7 @@ def _user_out(db: Session, user: Users) -> UserOut:
         UserInvitations.user_id == user.id,
         UserInvitations.accepted_at.is_(None),
         UserInvitations.revoked_at.is_(None),
+        UserInvitations.expires_at > datetime.now(timezone.utc),
     ).order_by(UserInvitations.created_at.desc())).first()
     return UserOut(
         id=user.id, email=user.email, first_name=user.first_name, last_name=user.last_name,
