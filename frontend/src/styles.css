@@ -2578,3 +2578,16 @@ a.btn--danger:hover {
   color: #475569 !important;
   font-weight: 500;
 }
+
+
+/* ---------- Academic Structure: Code Readability ---------- */
+.main--wide .tree .node__title code {
+  color: #334155 !important;
+  font-size: 0.82rem;
+  font-weight: 700;
+  background: #eef2f7;
+  border: 1px solid #d5deea;
+  border-radius: 5px;
+  padding: 2px 6px;
+  opacity: 1;
+}
