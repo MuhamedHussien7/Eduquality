@@ -33,23 +33,40 @@ The reviewed implementation enforces:
 
 ## Automated verification
 
-- The latest Backend Tests workflow on this branch completed successfully.
-- The latest Frontend Build workflow completed successfully.
-- The latest Production Image Checks workflow completed successfully.
-- The account-management test module was also run locally by the project owner and reported 18 passing tests.
+Latest completed CI run for commit `222b76ca8a3330d5378042ffcc12748ef4f18d18`:
+
+- Backend Tests: **95 passed**, 2 third-party deprecation warnings, no failures.
+- Frontend Build: passed.
+- Production Image Checks: passed.
+
+Workflow runs:
+- Backend Tests: https://github.com/MuhamedHussien7/Eduquality/actions/runs/51809539079
+- Frontend Build: https://github.com/MuhamedHussien7/Eduquality/actions/runs/51809539135
+- Production Image Checks: https://github.com/MuhamedHussien7/Eduquality/actions/runs/51809539147
+
+Additional automated coverage now verifies:
+- Self-management rejection.
+- Audit records for invitation creation, role changes, account deactivation, and delegation grant/revoke.
+- Delegation lifecycle permissions and retained revocation history.
+- Faculty-scope restrictions and invitation lifecycle behavior.
 
 ## Remaining acceptance checks
 
-The automated checks above do not replace a final user-acceptance pass in the running application. Before declaring the phase fully accepted, verify the key flows with real application accounts:
-1. Super-admin grants a delegation to a quality officer's faculty-scoped role assignment.
-2. The delegated officer sees only users and academic options within the delegated faculty and can manage only the allowed roles.
-3. The delegated officer is denied delegation administration, privileged role assignment, self-management, and cross-faculty access.
-4. Super-admin revokes the delegation and the officer immediately loses management access; the historical record remains visible.
-5. Invitation create, resend, cancel, expiry, acceptance, and deactivation behavior is confirmed in the UI with a configured email provider.
+The project owner has manually verified the core account-management flow in the local Docker application:
+
+- Super-admin granted and revoked a faculty-scoped quality-officer delegation.
+- The delegated officer created accounts and changed allowed roles within the assigned faculty.
+- Delegation administration and privileged-role assignment were denied to the delegated officer.
+- After revocation, the User Management page displayed an access-denied screen and hid its management controls.
+- Invitation creation and acceptance were exercised using the local development invitation link.
+
+Automated tests additionally cover cross-faculty isolation, self-management rejection, invitation resend/cancel/expiry/deactivation, and audit logging.
+
+**Still requiring owner-side confirmation:** delivery of an invitation through the real Resend email provider. This requires valid `RESEND_API_KEY` and verified `RESEND_FROM_EMAIL` settings in the local runtime. CI deliberately mocks email delivery and cannot prove delivery to a real mailbox. The actual Resend configuration is not available to this repository review.
 
 ## Branch and merge status
 
-This review is recorded on `test/phase-1-isolated-qa`. It is 28 commits ahead of and 0 commits behind `feature/phase-1-permission-scopes` at the time of review. No merge or pull request was created, and neither `main` nor the original feature branch was changed.
+This review is recorded on `test/phase-1-isolated-qa`. At the latest comparison it is 55 commits ahead of and 0 commits behind `feature/phase-1-permission-scopes`. No merge or pull request was created, and neither `main` nor the original feature branch was changed.
 
 **Status:** Implementation and automated CI checks are complete on the isolated QA branch. Final acceptance is pending the five application-level checks above; production deployment and authentication-cookie migration are outside the Phase 1 completion criteria.
 
