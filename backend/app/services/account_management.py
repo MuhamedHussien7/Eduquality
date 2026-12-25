@@ -167,12 +167,16 @@ def _new_invitation(db: Session, user: Users, actor_id: int):
     return invitation, raw
 
 
-def _send(invitation: UserInvitations, user: Users, raw: str) -> None:
-    url = f"{get_settings().frontend_base_url.rstrip('/')}/accept-invitation?token={raw}"
+def _send(invitation: UserInvitations, user: Users, raw: str) -> str | None:
+    settings = get_settings()
+    url = f"{settings.frontend_base_url.rstrip('/')}/accept-invitation?token={raw}"
+    if settings.app_env.strip().lower() == "development":
+        return url
     send_invitation_email(
         invitation_id=invitation.id, email=user.email,
         first_name=user.first_name, invitation_url=url,
     )
+    return None
 
 
 def create_invited_user(db: Session, *, actor: Users, context: dict, email: str,
@@ -229,12 +233,12 @@ def create_invited_user(db: Session, *, actor: Users, context: dict, email: str,
         db.rollback()
         raise AccountManagementError("account_creation_conflict", 409) from exc
     try:
-        _send(invitation, user, raw)
+        invitation_url = _send(invitation, user, raw)
     except InvitationEmailError as exc:
         invitation.revoked_at = datetime.now(timezone.utc)
         db.commit()
         raise AccountManagementError(str(exc), 503) from exc
-    return user
+    return user, invitation_url
 
 
 def list_managed_users(db: Session, context: dict) -> list[Users]:
@@ -453,7 +457,7 @@ def change_user_role(db: Session, *, actor: Users, context: dict, user_id: int,
         raise AccountManagementError("role_assignment_conflict", 409) from exc
     return user
 
-def resend_user_invitation(db: Session, *, actor: Users, context: dict, user_id: int) -> None:
+def resend_user_invitation(db: Session, *, actor: Users, context: dict, user_id: int) -> str | None:
     user = _target(db, user_id, actor, context)
     if user.is_active or user.is_verified:
         raise AccountManagementError("user_already_active_or_verified", 409)
@@ -466,7 +470,7 @@ def resend_user_invitation(db: Session, *, actor: Users, context: dict, user_id:
     _audit(db, actor.id, "user.invitation.resend", user.id)
     db.commit()
     try:
-        _send(invitation, user, raw)
+        return _send(invitation, user, raw)
     except InvitationEmailError as exc:
         invitation.revoked_at = datetime.now(timezone.utc)
         db.commit()

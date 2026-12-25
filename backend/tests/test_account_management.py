@@ -6,7 +6,7 @@ from sqlalchemy import delete, select
 
 from app.core.config import Settings
 from app.core.database import SessionLocal
-from app.models import Programs, Roles, UserInvitations, UserManagementDelegations, UserRoles, Users
+from app.models import AuditLogs, Programs, Roles, UserInvitations, UserManagementDelegations, UserRoles, Users
 from app.services.account_management import (
     AccountManagementError, change_user_role, create_invited_user, grant_user_management_delegation,
     revoke_user_management_delegation, update_basic_details,
@@ -562,3 +562,264 @@ def test_invitation_ttl_must_be_positive():
         Settings(invitation_ttl_hours=0)
     with pytest.raises(ValueError):
         Settings(invitation_ttl_hours=-1)
+
+
+def test_delegated_manager_cannot_access_delegation_administration(
+    client, make_user, world
+):
+    admin_email = make_user("super_admin")
+    officer_email = make_user("quality_officer", faculty_id=world["faculty_id"])
+    with SessionLocal() as db:
+        admin = db.scalars(select(Users).where(Users.email == admin_email)).one()
+        officer = db.scalars(select(Users).where(Users.email == officer_email)).one()
+        assignment_id = db.scalar(select(UserRoles.id).where(UserRoles.user_id == officer.id))
+        delegation = grant_user_management_delegation(
+            db, actor=admin, user_role_id=assignment_id
+        )
+        delegation_id = delegation.id
+
+    headers = auth(client, officer_email)
+    assert client.get("/api/v1/user-management/delegations", headers=headers).status_code == 403
+    assert client.post(
+        "/api/v1/user-management/delegations",
+        headers=headers,
+        json={"user_role_id": assignment_id},
+    ).status_code == 403
+    assert client.delete(
+        f"/api/v1/user-management/delegations/{delegation_id}", headers=headers
+    ).status_code == 403
+
+    with SessionLocal() as db:
+        db.execute(delete(UserManagementDelegations).where(
+            UserManagementDelegations.id == delegation_id
+        ))
+        db.commit()
+
+
+def test_delegated_manager_cannot_assign_privileged_role(
+    client, make_user, world
+):
+    admin_email = make_user("super_admin")
+    officer_email = make_user("quality_officer", faculty_id=world["faculty_id"])
+    target_email = make_user(
+        "dept_head", faculty_id=world["faculty_id"], department_id=world["department_id"]
+    )
+    with SessionLocal() as db:
+        admin = db.scalars(select(Users).where(Users.email == admin_email)).one()
+        officer = db.scalars(select(Users).where(Users.email == officer_email)).one()
+        target = db.scalars(select(Users).where(Users.email == target_email)).one()
+        assignment_id = db.scalar(select(UserRoles.id).where(UserRoles.user_id == officer.id))
+        delegation = grant_user_management_delegation(
+            db, actor=admin, user_role_id=assignment_id
+        )
+        delegation_id = delegation.id
+        target_id = target.id
+
+    response = client.patch(
+        f"/api/v1/users/{target_id}/role",
+        headers=auth(client, officer_email),
+        json={
+            "role_code": "dean",
+            "university_id": world["faculty_id"],
+            "faculty_id": world["faculty_id"],
+        },
+    )
+    assert response.status_code == 403
+
+    with SessionLocal() as db:
+        target = db.get(Users, target_id)
+        assert target is not None
+        role_codes = set(db.scalars(
+            select(Roles.code).join(UserRoles, UserRoles.role_id == Roles.id)
+            .where(UserRoles.user_id == target.id)
+        ).all())
+        assert "dept_head" in role_codes
+        assert "dean" not in role_codes
+        db.execute(delete(UserManagementDelegations).where(
+            UserManagementDelegations.id == delegation_id
+        ))
+        db.commit()
+
+
+def test_invitation_email_failure_revokes_token_and_keeps_account_inactive(
+    client, make_user, world, university_id, monkeypatch
+):
+    from app.services.invitation_email import InvitationEmailError
+
+    admin_headers = auth(client, make_user("super_admin"))
+    email = "delivery.failure@example.com"
+
+    def fail_delivery(**kwargs):
+        raise InvitationEmailError("invitation_email_delivery_failed")
+
+    monkeypatch.setattr(
+        "app.services.account_management.send_invitation_email", fail_delivery
+    )
+    try:
+        response = client.post("/api/v1/users", headers=admin_headers, json={
+            "email": email, "first_name": "Delivery", "last_name": "Failure",
+            "role_code": "dept_head", "university_id": university_id,
+            "faculty_id": world["faculty_id"], "department_id": world["department_id"],
+        })
+        assert response.status_code == 503
+
+        with SessionLocal() as db:
+            user = db.scalars(select(Users).where(Users.email == email)).one()
+            invitation = db.scalars(
+                select(UserInvitations).where(UserInvitations.user_id == user.id)
+            ).one()
+            assert user.is_active is False
+            assert user.is_verified is False
+            assert invitation.revoked_at is not None
+            assert invitation.accepted_at is None
+    finally:
+        _remove_invited_account(email)
+
+
+def test_delegated_manager_cannot_see_accounts_in_another_faculty(
+    client, make_user, world, university_id
+):
+    admin_email = make_user("super_admin")
+    admin_headers = auth(client, admin_email)
+    officer_email = make_user("quality_officer", faculty_id=world["faculty_id"])
+    other_tag = "T_OUT_" + __import__("uuid").uuid4().hex[:6]
+    other_faculty = client.post(
+        "/api/v1/faculties",
+        headers=admin_headers,
+        json={"university_id": university_id, "name": "كلية أخرى", "code": other_tag},
+    )
+    assert other_faculty.status_code == 201
+    other_department = client.post(
+        "/api/v1/departments",
+        headers=admin_headers,
+        json={"faculty_id": other_faculty.json()["id"], "name": "قسم آخر", "code": other_tag + "D"},
+    )
+    assert other_department.status_code == 201
+    other_email = make_user(
+        "dept_head",
+        faculty_id=other_faculty.json()["id"],
+        department_id=other_department.json()["id"],
+    )
+
+    with SessionLocal() as db:
+        admin = db.scalars(select(Users).where(Users.email == admin_email)).one()
+        officer = db.scalars(select(Users).where(Users.email == officer_email)).one()
+        assignment_id = db.scalar(select(UserRoles.id).where(UserRoles.user_id == officer.id))
+        delegation = grant_user_management_delegation(
+            db, actor=admin, user_role_id=assignment_id
+        )
+        delegation_id = delegation.id
+
+    response = client.get("/api/v1/users", headers=auth(client, officer_email))
+    assert response.status_code == 200
+    assert other_email not in {row["email"] for row in response.json()}
+
+    with SessionLocal() as db:
+        db.execute(delete(UserManagementDelegations).where(
+            UserManagementDelegations.id == delegation_id
+        ))
+        db.commit()
+
+def test_expired_invitation_is_not_reported_as_pending(
+    client, make_user, world, university_id, monkeypatch
+):
+    admin_headers = auth(client, make_user("super_admin"))
+    monkeypatch.setattr(
+        "app.services.account_management.send_invitation_email",
+        lambda **kwargs: None,
+    )
+    email = "expired.pending@example.com"
+    try:
+        created = client.post("/api/v1/users", headers=admin_headers, json={
+            "email": email, "first_name": "Expired", "last_name": "Invite",
+            "role_code": "dept_head", "university_id": university_id,
+            "faculty_id": world["faculty_id"], "department_id": world["department_id"],
+        })
+        assert created.status_code == 201
+        user_id = created.json()["id"]
+        assert created.json()["pending_invitation_id"] is not None
+
+        with SessionLocal() as db:
+            invitation = db.scalars(
+                select(UserInvitations).where(UserInvitations.user_id == user_id)
+            ).one()
+            invitation.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+            db.commit()
+
+        response = client.get("/api/v1/users", headers=admin_headers)
+        assert response.status_code == 200
+        user = next(row for row in response.json() if row["id"] == user_id)
+        assert user["pending_invitation_id"] is None
+    finally:
+        _remove_invited_account(email)
+
+
+
+def test_super_admin_cannot_manage_own_account(client, make_user):
+    admin_email = make_user("super_admin")
+    admin_headers = auth(client, admin_email)
+    with SessionLocal() as db:
+        admin = db.scalars(select(Users).where(Users.email == admin_email)).one()
+        admin_id = admin.id
+
+    response = client.patch(
+        f"/api/v1/users/{admin_id}/status",
+        headers=admin_headers,
+        json={"is_active": False},
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == "cannot_manage_self"
+
+    with SessionLocal() as db:
+        admin = db.get(Users, admin_id)
+        assert admin is not None
+        assert admin.is_active is True
+
+
+def test_invitation_creation_and_deactivation_are_audited(
+    client, make_user, world, university_id, monkeypatch
+):
+    admin_email = make_user("super_admin")
+    admin_headers = auth(client, admin_email)
+    monkeypatch.setattr(
+        "app.services.account_management.send_invitation_email",
+        lambda **kwargs: None,
+    )
+    email = f"audit_{__import__('uuid').uuid4().hex[:10]}@eduquality-test.com"
+    user_id = None
+    try:
+        created = client.post("/api/v1/users", headers=admin_headers, json={
+            "email": email,
+            "first_name": "Audit",
+            "last_name": "Target",
+            "role_code": "dept_head",
+            "university_id": university_id,
+            "faculty_id": world["faculty_id"],
+            "department_id": world["department_id"],
+        })
+        assert created.status_code == 201, created.text
+        user_id = created.json()["id"]
+
+        deactivated = client.patch(
+            f"/api/v1/users/{user_id}/status",
+            headers=admin_headers,
+            json={"is_active": False},
+        )
+        assert deactivated.status_code == 200, deactivated.text
+
+        with SessionLocal() as db:
+            actor = db.scalars(select(Users).where(Users.email == admin_email)).one()
+            events = db.scalars(
+                select(AuditLogs).where(
+                    AuditLogs.user_id == actor.id,
+                    AuditLogs.entity_id == user_id,
+                    AuditLogs.entity_type == "user",
+                    AuditLogs.action.in_(["user.invitation.create", "user.deactivate"]),
+                )
+            ).all()
+            assert {event.action for event in events} == {
+                "user.invitation.create",
+                "user.deactivate",
+            }
+    finally:
+        _remove_invited_account(email)

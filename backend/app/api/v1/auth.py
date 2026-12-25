@@ -17,6 +17,7 @@ from app.api.deps import get_current_user
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import create_access_token, verify_password
+from app.core.rate_limit import limiter
 from app.models import Users
 from app.services.google_login_codes import (
     consume_google_login_code,
@@ -120,7 +121,8 @@ async def google_login(request: Request):
 
 
 @router.post("/login", response_model=TokenOut)
-def login(data: LoginIn, db: Session = Depends(get_db)):
+@limiter.limit("5/minute", exempt_when=lambda: not settings.is_production)
+def login(request: Request, data: LoginIn, db: Session = Depends(get_db)):
     user = get_user_by_email(db, data.email)
 
     if (
@@ -176,7 +178,8 @@ async def google_callback(request: Request, db: Session = Depends(get_db)):
 
 
 @router.post("/google/exchange", response_model=TokenOut)
-def google_exchange(data: GoogleCodeIn, db: Session = Depends(get_db)):
+@limiter.limit("10/minute", exempt_when=lambda: not settings.is_production)
+def google_exchange(request: Request, data: GoogleCodeIn, db: Session = Depends(get_db)):
     user_id = consume_google_login_code(db, data.code)
 
     if user_id is None:
