@@ -66,9 +66,9 @@ Automated tests additionally cover cross-faculty isolation, self-management reje
 
 ## Branch and merge status
 
-This review is recorded on `test/phase-1-isolated-qa`. At the latest comparison it is 55 commits ahead of and 0 commits behind `feature/phase-1-permission-scopes`. No merge or pull request was created, and neither `main` nor the original feature branch was changed.
+This review is recorded on `test/phase-1-isolated-qa`, which is ahead of and 0 commits behind `feature/phase-1-permission-scopes` at the latest comparison. No merge or pull request was created, and neither `main` nor the original feature branch was changed.
 
-**Status:** Implementation and automated CI checks are complete on the isolated QA branch. Final acceptance is pending the five application-level checks above; production deployment and authentication-cookie migration are outside the Phase 1 completion criteria.
+**Status:** Implementation and automated CI checks are complete on the isolated QA branch. The core delegation, scope, role-management, revocation, and local invitation flows have been manually exercised. Final acceptance is pending confirmation of real Resend email delivery; production deployment and authentication-cookie migration are outside the Phase 1 completion criteria.
 
 
 ## Additional acceptance coverage added
@@ -86,4 +86,4 @@ Workflow runs:
 - Frontend Build: https://github.com/MuhamedHussien7/Eduquality/actions/runs/51705559451
 - Production Image Checks: https://github.com/MuhamedHussien7/Eduquality/actions/runs/51705559514
 
-The five manual application checks remain a separate user-acceptance step; CI cannot confirm a real email delivery or the visual UI flow.
+The earlier five-step manual checklist has since been partially completed in the local application as documented above. CI cannot confirm real email delivery; the remaining owner-side check is the Resend provider configuration and a real mailbox delivery.
