@@ -6,7 +6,7 @@ from sqlalchemy import delete, select
 
 from app.core.config import Settings
 from app.core.database import SessionLocal
-from app.models import Programs, Roles, UserInvitations, UserManagementDelegations, UserRoles, Users
+from app.models import AuditLogs, Programs, Roles, UserInvitations, UserManagementDelegations, UserRoles, Users
 from app.services.account_management import (
     AccountManagementError, change_user_role, create_invited_user, grant_user_management_delegation,
     revoke_user_management_delegation, update_basic_details,
@@ -750,5 +750,76 @@ def test_expired_invitation_is_not_reported_as_pending(
         assert response.status_code == 200
         user = next(row for row in response.json() if row["id"] == user_id)
         assert user["pending_invitation_id"] is None
+    finally:
+        _remove_invited_account(email)
+
+
+
+def test_super_admin_cannot_manage_own_account(client, make_user):
+    admin_email = make_user("super_admin")
+    admin_headers = auth(client, admin_email)
+    with SessionLocal() as db:
+        admin = db.scalars(select(Users).where(Users.email == admin_email)).one()
+        admin_id = admin.id
+
+    response = client.patch(
+        f"/api/v1/users/{admin_id}/status",
+        headers=admin_headers,
+        json={"is_active": False},
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == "cannot_manage_self"
+
+    with SessionLocal() as db:
+        admin = db.get(Users, admin_id)
+        assert admin is not None
+        assert admin.is_active is True
+
+
+def test_invitation_creation_and_deactivation_are_audited(
+    client, make_user, world, university_id, monkeypatch
+):
+    admin_email = make_user("super_admin")
+    admin_headers = auth(client, admin_email)
+    monkeypatch.setattr(
+        "app.services.account_management.send_invitation_email",
+        lambda **kwargs: None,
+    )
+    email = f"audit_{__import__('uuid').uuid4().hex[:10]}@eduquality-test.com"
+    user_id = None
+    try:
+        created = client.post("/api/v1/users", headers=admin_headers, json={
+            "email": email,
+            "first_name": "Audit",
+            "last_name": "Target",
+            "role_code": "dept_head",
+            "university_id": university_id,
+            "faculty_id": world["faculty_id"],
+            "department_id": world["department_id"],
+        })
+        assert created.status_code == 201, created.text
+        user_id = created.json()["id"]
+
+        deactivated = client.patch(
+            f"/api/v1/users/{user_id}/status",
+            headers=admin_headers,
+            json={"is_active": False},
+        )
+        assert deactivated.status_code == 200, deactivated.text
+
+        with SessionLocal() as db:
+            actor = db.scalars(select(Users).where(Users.email == admin_email)).one()
+            events = db.scalars(
+                select(AuditLogs).where(
+                    AuditLogs.user_id == actor.id,
+                    AuditLogs.entity_id == user_id,
+                    AuditLogs.entity_type == "user",
+                    AuditLogs.action.in_(["user.invitation.create", "user.deactivate"]),
+                )
+            ).all()
+            assert {event.action for event in events} == {
+                "user.invitation.create",
+                "user.deactivate",
+            }
     finally:
         _remove_invited_account(email)
