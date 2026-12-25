@@ -77,6 +77,7 @@ class UserOut(BaseModel):
     role_codes: list[str]
     roles: list[dict]
     pending_invitation_id: int | None = None
+    invitation_url: str | None = None
 
 
 class RoleOut(BaseModel):
@@ -180,10 +181,10 @@ def list_users(db: Session = Depends(get_db), access: dict = Depends(require_use
 def invite_user(data: InvitationCreate, db: Session = Depends(get_db),
                 access: dict = Depends(require_user_management_access())):
     try:
-        user = create_invited_user(db, actor=access["user"], context=access, **data.model_dump())
+        user, invitation_url = create_invited_user(db, actor=access["user"], context=access, **data.model_dump())
     except AccountManagementError as exc:
         _raise(exc)
-    return _user_out(db, user)
+    return _user_out(db, user).model_copy(update={"invitation_url": invitation_url})
 
 
 @router.patch("/users/{user_id}", response_model=UserOut)
@@ -227,10 +228,10 @@ def update_user_role(user_id: int, data: UserRolePatch, db: Session = Depends(ge
 def resend_invitation(user_id: int, db: Session = Depends(get_db),
                       access: dict = Depends(require_user_management_access())):
     try:
-        resend_user_invitation(db, actor=access["user"], context=access, user_id=user_id)
+        invitation_url = resend_user_invitation(db, actor=access["user"], context=access, user_id=user_id)
     except AccountManagementError as exc:
         _raise(exc)
-    return {"status": "invitation_resent"}
+    return {"status": "invitation_resent", "invitation_url": invitation_url}
 
 
 @router.delete("/users/{user_id}/invitations/{invitation_id}", status_code=status.HTTP_204_NO_CONTENT)
