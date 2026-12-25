@@ -50,8 +50,10 @@ class Settings(BaseSettings):
                 raise ValueError("ALLOWED_HOSTS must contain at least one production hostname")
             if not self.cors_origin_list or any(urlsplit(origin).scheme != "https" for origin in self.cors_origin_list):
                 raise ValueError("CORS_ORIGINS must contain HTTPS origins only in production")
-            if urlsplit(self.google_redirect_uri).scheme != "https":
-                raise ValueError("GOOGLE_REDIRECT_URI must use HTTPS in production")
+            if bool(self.google_client_id) != bool(self.google_client_secret):
+                raise ValueError("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be configured together")
+            if self.google_client_id and urlsplit(self.google_redirect_uri).scheme != "https":
+                raise ValueError("GOOGLE_REDIRECT_URI must use HTTPS when Google OAuth is enabled")
             if urlsplit(self.frontend_base_url).scheme != "https":
                 raise ValueError("FRONTEND_BASE_URL must use HTTPS in production")
         return self
