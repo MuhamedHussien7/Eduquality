@@ -3,12 +3,12 @@ from sqlalchemy import text
 from app.core.database import SessionLocal
 
 
-def test_health_reports_database_and_74_tables(client):
+def test_health_reports_database_and_75_tables(client):
     r = client.get("/api/health")
     assert r.status_code == 200
     body = r.json()
     assert body["status"] == "ok" and body["database"] == "up"
-    assert body["tables"] == 74
+    assert body["tables"] == 75
 
 
 def test_seeded_roles_and_template_exist():
