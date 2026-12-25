@@ -55,6 +55,7 @@ def test_admin_creates_user_and_lists_it(client, make_user, world, university_id
         "role_code": "student", "university_id": university_id,
         "faculty_id": world["faculty_id"], "department_id": world["department_id"],
         "program_id": world["program_id"],
+        "student_code": f"ST-{uuid.uuid4().hex[:10]}",
     }
     r = client.post("/api/v1/users", json=body, headers=h)
     try:
@@ -105,6 +106,7 @@ def test_short_password_rejected_when_accepting_invitation(
         "role_code": "student", "university_id": university_id,
         "faculty_id": world["faculty_id"], "department_id": world["department_id"],
         "program_id": world["program_id"],
+        "student_code": f"ST-{uuid.uuid4().hex[:10]}",
     })
     assert response.status_code == 201
     token = parse_qs(urlparse(delivered["invitation_url"]).query)["token"][0]
