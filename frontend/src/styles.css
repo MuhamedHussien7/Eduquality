@@ -2647,7 +2647,7 @@ a.btn--danger:hover {
   min-height: 100vh;
   display: grid;
   place-items: center;
-  padding: 20px 20px;
+  padding: 36px 20px;
   background:
     radial-gradient(ellipse at 50% 0%, rgba(36, 87, 214, .09), transparent 42%),
     linear-gradient(145deg, #f5f8ff 0%, #f8fbff 52%, #f1f7fa 100%);
@@ -2685,7 +2685,7 @@ a.btn--danger:hover {
   background: linear-gradient(145deg, #edf3ff, #e8f8f6);
 }
 .activation__brand-mark svg { width: 34px; height: 34px; }
-.activation__intro { margin: 22px 0 18px; text-align: center; }
+.activation__intro { margin: 30px 0 24px; text-align: center; }
 .activation__eyebrow {
   display: inline-block;
   margin-bottom: 7px;
