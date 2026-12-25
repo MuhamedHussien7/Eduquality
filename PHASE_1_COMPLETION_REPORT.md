@@ -52,3 +52,21 @@ The automated checks above do not replace a final user-acceptance pass in the ru
 This review is recorded on `test/phase-1-isolated-qa`. It is 28 commits ahead of and 0 commits behind `feature/phase-1-permission-scopes` at the time of review. No merge or pull request was created, and neither `main` nor the original feature branch was changed.
 
 **Status:** Implementation and automated CI checks are complete on the isolated QA branch. Final acceptance is pending the five application-level checks above; production deployment and authentication-cookie migration are outside the Phase 1 completion criteria.
+
+
+## Additional acceptance coverage added
+
+The isolated QA branch now includes `backend/tests/test_phase1_acceptance.py`, which exercises the API-level delegation lifecycle:
+- Delegated officers cannot list, grant, or revoke delegations.
+- Super-admin can grant, inspect, and revoke a delegation through the API.
+- Revocation preserves the delegation row and its `revoked_at` timestamp.
+- A delegated officer cannot list accounts belonging to another faculty.
+
+These tests passed as part of the full Backend Tests workflow on commit `1360d01fad5ff7bcf466d76bb23b9c61d976cd9a`. The Frontend Build and Production Image Checks workflows also passed on that same commit.
+
+Workflow runs:
+- Backend Tests: https://github.com/MuhamedHussien7/Eduquality/actions/runs/51705559454
+- Frontend Build: https://github.com/MuhamedHussien7/Eduquality/actions/runs/51705559451
+- Production Image Checks: https://github.com/MuhamedHussien7/Eduquality/actions/runs/51705559514
+
+The five manual application checks remain a separate user-acceptance step; CI cannot confirm a real email delivery or the visual UI flow.
