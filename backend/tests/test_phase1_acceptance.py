@@ -1,7 +1,7 @@
 from sqlalchemy import select
 
 from app.core.database import SessionLocal
-from app.models import UserManagementDelegations, UserRoles, Users
+from app.models import AuditLogs, UserManagementDelegations, UserRoles, Users
 from app.services.account_management import grant_user_management_delegation
 from tests.helpers import auth
 
@@ -64,6 +64,20 @@ def test_delegation_lifecycle_is_available_only_to_super_admin(
         assert record is not None
         assert record.is_active is False
         assert record.revoked_at is not None
+        audit_events = db.scalars(
+            select(AuditLogs).where(
+                AuditLogs.entity_type == "user_management_delegation",
+                AuditLogs.entity_id == delegation_id,
+                AuditLogs.action.in_([
+                    "user_management.delegation.grant",
+                    "user_management.delegation.revoke",
+                ]),
+            )
+        ).all()
+        assert {event.action for event in audit_events} == {
+            "user_management.delegation.grant",
+            "user_management.delegation.revoke",
+        }
         db.delete(record)
         db.commit()
 
