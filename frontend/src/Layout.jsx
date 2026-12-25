@@ -57,7 +57,15 @@ export default function Layout() {
         </span><span className="brand">EduQuality AI</span></div>
         <span className="brand-sub">منصة إدارة جودة التعليم</span><span className="top__spacer" />
         <span className="top__user">{fullName}</span>
-        <button type="button" className="btn btn--ghost top__logout" onClick={handleLogout}>تسجيل الخروج</button>
+        <button type="button" className="btn btn--ghost top__logout" onClick={handleLogout}>
+          <svg className="top__logout-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M10 17l5-5-5-5" />
+            <path d="M15 12H3" />
+            <path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" />
+          </svg>
+          <span>تسجيل الخروج</span>
+        </button>
       </header>
       <div className={`app-shell${collapsed ? " app-shell--collapsed" : ""}`}>
         <aside className={`sidebar${collapsed ? " sidebar--collapsed" : ""}`}>
