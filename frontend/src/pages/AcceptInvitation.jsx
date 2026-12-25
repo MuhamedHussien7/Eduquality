@@ -74,8 +74,12 @@ export default function AcceptInvitation() {
                   minLength={8} maxLength={72} required value={password}
                   onChange={(e) => setPassword(e.target.value)} placeholder="أدخل 8 أحرف على الأقل" />
                 <button className="activation__visibility" type="button" onClick={() => setShowPassword((value) => !value)}
-                  aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}>
-                  {showPassword ? "إخفاء" : "إظهار"}
+                  aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"} title={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}>
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>
+                    <circle cx="12" cy="12" r="2.7" stroke="currentColor" strokeWidth="1.7"/>
+                    {showPassword && <path d="m4 4 16 16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/>}
+                  </svg>
                 </button>
               </div>
               <div className="activation__strength">
@@ -91,8 +95,12 @@ export default function AcceptInvitation() {
                   minLength={8} maxLength={72} required value={confirm}
                   onChange={(e) => setConfirm(e.target.value)} placeholder="أعد كتابة كلمة المرور" />
                 <button className="activation__visibility" type="button" onClick={() => setShowConfirm((value) => !value)}
-                  aria-label={showConfirm ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}>
-                  {showConfirm ? "إخفاء" : "إظهار"}
+                  aria-label={showConfirm ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"} title={showConfirm ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}>
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>
+                    <circle cx="12" cy="12" r="2.7" stroke="currentColor" strokeWidth="1.7"/>
+                    {showConfirm && <path d="m4 4 16 16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/>}
+                  </svg>
                 </button>
               </div>
             </div>
