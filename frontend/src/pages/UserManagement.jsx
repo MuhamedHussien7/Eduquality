@@ -25,6 +25,7 @@ export default function UserManagement() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [invitationUrl, setInvitationUrl] = useState("");
+  const [accessDenied, setAccessDenied] = useState(false);
 
   const facultyOptions = useMemo(
     () => faculties.filter((f) => !form.university_id || String(f.university_id) === String(form.university_id)),
@@ -55,7 +56,11 @@ export default function UserManagement() {
         setOfficers(qs); setDelegations(ds2);
       }
     } catch (err) {
-      setError(err.detail || "تعذر تحميل بيانات إدارة الحسابات.");
+      if (err.status === 403 && err.detail === "user_management_access_denied") {
+        setAccessDenied(true);
+      } else {
+        setError(err.detail || "تعذر تحميل بيانات إدارة الحسابات.");
+      }
     } finally { setLoading(false); }
   };
 
@@ -180,6 +185,18 @@ export default function UserManagement() {
   };
 
   const activeByAssignment = new Map(delegations.filter((d) => d.is_active).map((d) => [d.user_role_id, d]));
+
+  if (accessDenied) {
+    return (
+      <main className="main main--wide">
+        <div className="page-heading"><div><p className="eyebrow">إدارة الوصول</p><h1>إدارة الحسابات</h1></div></div>
+        <section className="card" role="alert" style={{ padding: 24 }}>
+          <h2>غير مصرح بالوصول</h2>
+          <p className="muted">تم إلغاء صلاحية إدارة الحسابات أو لم يعد حسابك ضمن نطاق التفويض المسموح به. تواصل مع مسؤول النظام إذا كنت تعتقد أن هذا غير صحيح.</p>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <main className="main main--wide">
