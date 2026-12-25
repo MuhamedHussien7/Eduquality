@@ -208,10 +208,13 @@ export default function UserManagement() {
         </table></div>
       </section>}
 
-      <section className="card" style={{ padding: 22, marginBottom: 20 }}>
-        <h2>دعوة مستخدم جديد</h2>
-        <form className="form-grid" onSubmit={submit}>
-          <div className="grid grid--2">
+      <section className="card user-invite-card">
+        <div className="user-invite-card__heading">
+          <div><p className="eyebrow">إدارة الوصول</p><h2>دعوة مستخدم جديد</h2>
+            <p className="muted">أدخل بيانات المستخدم وحدد دوره ونطاقه الأكاديمي لإرسال دعوة تفعيل آمنة.</p></div>
+        </div>
+        <form className="form-grid user-invite-form" onSubmit={submit}>
+          <div className="user-invite-grid">
             <label>البريد الإلكتروني<input type="email" required value={form.email} onChange={(e) => update("email", e.target.value)} /></label>
             <label>الدور<select value={form.role_code} onChange={(e) => update("role_code", e.target.value)}>
               {roles.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
@@ -234,8 +237,8 @@ export default function UserManagement() {
             {form.role_code === "student" && <label>كود الطالب<input required maxLength={50} value={form.student_code} onChange={(e) => update("student_code", e.target.value)} /></label>}
             {form.role_code === "faculty_member" && <label>الكود الوظيفي<input required maxLength={50} value={form.employee_code} onChange={(e) => update("employee_code", e.target.value)} /></label>}
           </div>
-          <p className="muted">الطالب يحتاج برنامجًا وكود طالب، ورئيس القسم يحتاج قسمًا، وعضو هيئة التدريس يحتاج كلية وكودًا وظيفيًا.</p>
-          <button className="btn" disabled={busy}>{busy ? "جارٍ الإرسال…" : "إنشاء الحساب وإرسال الدعوة"}</button>
+          <p className="user-invite-hint">ملاحظة: تختلف البيانات الأكاديمية المطلوبة حسب الدور؛ الطالب يحتاج برنامجًا وكود طالب، ورئيس القسم يحتاج قسمًا، وعضو هيئة التدريس يحتاج كلية وكودًا وظيفيًا.</p>
+          <div className="user-invite-actions"><button className="btn" disabled={busy}>{busy ? "جارٍ الإرسال…" : "إنشاء الحساب وإرسال الدعوة"}</button></div>
         </form>
       </section>
 
