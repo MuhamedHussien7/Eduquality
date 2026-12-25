@@ -52,7 +52,7 @@ jobs:
           POSTGRES_DB: eduquality_test
           POSTGRES_HOST: localhost
           POSTGRES_PORT: 5432
-          SECRET_KEY: ci-test-secret-key
+          SECRET_KEY: ci-test-secret-key-for-isolated-automation
         run: alembic upgrade head
 
       - name: Run backend test suite
@@ -63,5 +63,5 @@ jobs:
           POSTGRES_DB: eduquality_test
           POSTGRES_HOST: localhost
           POSTGRES_PORT: 5432
-          SECRET_KEY: ci-test-secret-key
+          SECRET_KEY: ci-test-secret-key-for-isolated-automation
         run: pytest -q
