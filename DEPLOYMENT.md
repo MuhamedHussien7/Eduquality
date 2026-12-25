@@ -1,5 +1,7 @@
 # Production deployment
 
+Production configuration is validated automatically by the isolated QA branch workflows.
+
 The regular `docker-compose.yml` remains the local development stack. Production uses the separate `docker-compose.production.yml` file and production-only Dockerfiles.
 
 ## Required deployment setup
