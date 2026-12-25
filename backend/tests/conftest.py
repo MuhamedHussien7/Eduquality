@@ -2,14 +2,21 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
+
+from app.core.config import get_settings
+
+if not get_settings().postgres_db.endswith(("_test", "_testing")):
+    raise RuntimeError(
+        "Backend tests require a dedicated test database. "
+        "Set POSTGRES_DB to a name ending in _test or _testing."
+    )
 
 from app.core.database import SessionLocal
 from app.main import app
 from app.models import Universities, Users
 from app.services.users import create_user
 from tests.helpers import PASSWORD, auth
-from sqlalchemy import text
 
 
 @pytest.fixture(scope="session")
@@ -65,5 +72,4 @@ def world(client, make_user, university_id):
         db.execute(text("DELETE FROM courses WHERE course_code LIKE 'T\\_%'"))
         db.execute(text("DELETE FROM faculties WHERE code LIKE 'T\\_%'"))
         db.execute(text("DELETE FROM academic_years WHERE name LIKE 'T\\_%'"))
-        db.execute(text("DELETE FROM audit_logs WHERE entity_type IN ('faculty','department','program','academic_year','semester','import')"))
         db.commit()
