@@ -629,7 +629,12 @@ def test_delegated_manager_cannot_assign_privileged_role(
     with SessionLocal() as db:
         target = db.get(Users, target_id)
         assert target is not None
-        assert "dept_head" in get_permission_codes(db, target.id)
+        role_codes = set(db.scalars(
+            select(Roles.code).join(UserRoles, UserRoles.role_id == Roles.id)
+            .where(UserRoles.user_id == target.id)
+        ).all())
+        assert "dept_head" in role_codes
+        assert "dean" not in role_codes
         db.execute(delete(UserManagementDelegations).where(
             UserManagementDelegations.id == delegation_id
         ))
