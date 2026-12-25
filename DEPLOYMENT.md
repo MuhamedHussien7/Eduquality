@@ -13,9 +13,9 @@ The regular `docker-compose.yml` remains the local development stack. Production
    - A strong, unique `POSTGRES_PASSWORD`.
    - `CORS_ORIGINS=https://your-frontend-domain`
    - `ALLOWED_HOSTS=your-frontend-domain`
-   - `GOOGLE_REDIRECT_URI=https://your-frontend-domain/api/v1/auth/google/callback`
    - `FRONTEND_BASE_URL=https://your-frontend-domain`
-   - Google and Resend credentials when those integrations are enabled.
+   - Google OAuth credentials and `GOOGLE_REDIRECT_URI=https://your-api-domain/api/v1/auth/google/callback` only if Google login will be enabled. Both Google credentials must be supplied together.
+   - Resend API key and verified sender address when invitation email delivery is enabled.
 3. Point the TLS reverse proxy to `http://127.0.0.1:8080`. The production Compose file binds the web container to loopback by default, so it is not directly exposed to the public network.
 4. Start the stack with:
 
@@ -23,7 +23,7 @@ The regular `docker-compose.yml` remains the local development stack. Production
    docker compose -f docker-compose.production.yml up -d --build
    ```
 
-5. Verify the HTTPS site, login, invitation email delivery, OAuth callback, and database health before accepting users.
+5. Verify the HTTPS site, login, invitation email delivery, enabled OAuth callback, and database health before accepting users.
 
 ## Security notes
 
