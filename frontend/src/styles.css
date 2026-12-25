@@ -2571,3 +2571,10 @@ a.btn--danger:hover {
   border-color: #b91c1c !important;
   box-shadow: 0 4px 10px rgba(185, 28, 28, 0.22);
 }
+
+
+/* ---------- Academic Structure: Secondary Text Contrast ---------- */
+.main--wide .tree .node .muted {
+  color: #475569 !important;
+  font-weight: 500;
+}
