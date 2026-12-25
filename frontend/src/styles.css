@@ -2443,3 +2443,108 @@ a.btn {
 .btn:hover:not(:disabled) {
   filter: none;
 }
+
+
+/* ---------- User Management: invitation form ---------- */
+.user-invite-card {
+  padding: clamp(20px, 3vw, 32px) !important;
+  margin: 0 0 22px !important;
+  border: 1px solid #dce6f5;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #ffffff 0%, #f8faff 100%);
+  box-shadow: 0 8px 26px rgba(25, 55, 100, 0.055);
+}
+.user-invite-card__heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 18px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid #e8edf5;
+}
+.user-invite-card__heading .eyebrow {
+  margin: 0 0 4px;
+  color: #2457d6;
+  font-size: .82rem;
+  font-weight: 800;
+}
+.user-invite-card__heading h2 {
+  margin: 0 0 5px;
+  color: #172b4d;
+  font-size: 1.35rem;
+  font-weight: 800;
+}
+.user-invite-card__heading .muted {
+  margin: 0;
+  line-height: 1.8;
+}
+.user-invite-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.user-invite-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 20px;
+  width: 100%;
+}
+.user-invite-grid > label {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  min-width: 0;
+  color: #34445f;
+  font-size: .92rem;
+  font-weight: 700;
+  line-height: 1.6;
+}
+.user-invite-grid input,
+.user-invite-grid select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 13px;
+  border: 1px solid #d7e0ee;
+  border-radius: 10px;
+  background: #fff;
+  color: #17243b;
+  font: inherit;
+  font-weight: 400;
+  box-shadow: 0 2px 5px rgba(25, 55, 100, .025);
+}
+.user-invite-grid input:focus,
+.user-invite-grid select:focus {
+  outline: none;
+  border-color: #7da2ed;
+  box-shadow: 0 0 0 3px rgba(36, 87, 214, .11);
+}
+.user-invite-hint {
+  margin: 0;
+  padding: 12px 15px;
+  border: 1px solid #dce8fb;
+  border-radius: 10px;
+  background: #f3f7ff;
+  color: #526783;
+  font-size: .88rem;
+  line-height: 1.85;
+}
+.user-invite-actions {
+  display: flex;
+  justify-content: flex-start;
+  padding-top: 2px;
+}
+.user-invite-actions .btn {
+  min-height: 48px;
+  padding-inline: 24px;
+  border-radius: 10px;
+  box-shadow: 0 5px 13px rgba(36, 87, 214, .16);
+}
+@media (max-width: 680px) {
+  .user-invite-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .user-invite-card { padding: 18px !important; }
+  .user-invite-actions .btn { width: 100%; }
+}
