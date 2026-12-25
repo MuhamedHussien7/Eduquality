@@ -57,12 +57,12 @@ def world(client, make_user, university_id):
     h = admin
     f = client.post("/api/v1/faculties", headers=h, json={"university_id": university_id, "name": "ك", "code": tag}).json()
     d = client.post("/api/v1/departments", headers=h, json={"faculty_id": f["id"], "name": "ق", "code": tag + "D"}).json()
-    client.post("/api/v1/programs", headers=h, json={"department_id": d["id"], "name": "ب", "code": tag + "P"})
+    p = client.post("/api/v1/programs", headers=h, json={"department_id": d["id"], "name": "ب", "code": tag + "P"}).json()
     y = client.post("/api/v1/academic-years", headers=h, json={"university_id": university_id, "name": tag + "Y",
                     "start_date": "2090-09-01", "end_date": "2091-06-30"}).json()
     client.post("/api/v1/semesters", headers=h, json={"academic_year_id": y["id"], "name": "الفصل الثاني",
                 "start_date": "2091-02-01", "end_date": "2091-06-01"})
-    yield {"tag": tag, "h": h, "faculty_id": f["id"], "department_id": d["id"], "dept": tag + "D", "prog": tag + "P", "year": tag + "Y", "sem": "الفصل الثاني"}
+    yield {"tag": tag, "h": h, "faculty_id": f["id"], "department_id": d["id"], "program_id": p["id"], "dept": tag + "D", "prog": tag + "P", "year": tag + "Y", "sem": "الفصل الثاني"}
     with SessionLocal() as db:
         db.execute(text("DELETE FROM feedback WHERE survey_id IN (SELECT id FROM surveys WHERE title LIKE '%T\\_%')"))
         db.execute(text("DELETE FROM survey_analysis_runs WHERE survey_id IN (SELECT id FROM surveys WHERE title LIKE '%T\\_%')"))
