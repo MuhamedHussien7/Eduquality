@@ -27,6 +27,16 @@ def test_production_settings_accept_secure_configuration():
     assert settings.cors_origin_list == ["https://app.example.com"]
 
 
+def test_production_settings_allow_google_oauth_to_remain_disabled():
+    settings = production_settings(
+        google_client_id="",
+        google_client_secret="",
+        google_redirect_uri="http://localhost:8000/api/v1/auth/google/callback",
+    )
+    assert settings.google_client_id == ""
+    assert settings.google_client_secret == ""
+
+
 @pytest.mark.parametrize(
     "overrides",
     [
@@ -34,7 +44,13 @@ def test_production_settings_accept_secure_configuration():
         {"secret_key": "too-short"},
         {"postgres_password": "eduquality"},
         {"cors_origins": "http://app.example.com"},
-        {"google_redirect_uri": "http://api.example.com/callback"},
+        {
+            "google_client_id": "configured-client-id",
+            "google_client_secret": "configured-client-secret",
+            "google_redirect_uri": "http://api.example.com/callback",
+        },
+        {"google_client_id": "configured-client-id", "google_client_secret": ""},
+        {"google_client_id": "", "google_client_secret": "configured-client-secret"},
         {"frontend_base_url": "http://app.example.com"},
         {"allowed_hosts": " , "},
         {"access_token_expire_minutes": 480},
