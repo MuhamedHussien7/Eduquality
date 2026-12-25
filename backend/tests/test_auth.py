@@ -1,10 +1,11 @@
 import uuid
 
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 
 from app.core.database import SessionLocal
-from app.models import Users
+from app.models import UserInvitations, Users
 from tests.helpers import PASSWORD, auth, login
+from urllib.parse import parse_qs, urlparse
 from sqlalchemy import select
 import app.api.v1.auth as auth_module
 from app.models import GoogleLoginCode
@@ -40,38 +41,84 @@ def test_student_cannot_manage_users(client, make_user):
     assert client.get("/api/v1/roles", headers=h).status_code == 403
 
 
-def test_admin_creates_user_and_lists_it(client, make_user, university_id):
+def test_admin_creates_user_and_lists_it(client, make_user, world, university_id, monkeypatch):
     admin = make_user("super_admin")
     h = auth(client, admin)
     new_email = f"n_{uuid.uuid4().hex[:8]}@eduquality-test.com"
-    body = {"email": new_email, "password": PASSWORD, "first_name": "Sara", "last_name": "Ali",
-            "role_code": "student", "university_id": university_id}
+    delivered = {}
+    monkeypatch.setattr(
+        "app.services.account_management.send_invitation_email",
+        lambda **kwargs: delivered.update(kwargs),
+    )
+    body = {
+        "email": new_email, "first_name": "Sara", "last_name": "Ali",
+        "role_code": "student", "university_id": university_id,
+        "faculty_id": world["faculty_id"], "department_id": world["department_id"],
+        "program_id": world["program_id"],
+    }
     r = client.post("/api/v1/users", json=body, headers=h)
     try:
         assert r.status_code == 201, r.text
         assert r.json()["role_codes"] == ["student"]
-        assert client.post("/api/v1/users", json=body, headers=h).status_code == 409  # duplicate
+        assert r.json()["is_active"] is False
+        assert r.json()["pending_invitation_id"] is not None
+        assert client.post("/api/v1/users", json=body, headers=h).status_code == 409
         assert new_email in [u["email"] for u in client.get("/api/v1/users", headers=h).json()]
+        assert login(client, new_email).status_code == 401
+        token = parse_qs(urlparse(delivered["invitation_url"]).query)["token"][0]
+        accepted = client.post("/api/v1/users/invitations/accept", json={
+            "token": token, "password": PASSWORD,
+        })
+        assert accepted.status_code == 204
         assert login(client, new_email).status_code == 200
     finally:
         with SessionLocal() as db:
+            user_ids = select(Users.id).where(Users.email == new_email)
+            db.execute(delete(UserInvitations).where(UserInvitations.user_id.in_(user_ids)))
             db.execute(delete(Users).where(Users.email == new_email))
             db.commit()
 
 
 def test_scoped_role_needs_scope_id(client, make_user, university_id):
     admin = make_user("super_admin")
-    body = {"email": f"s_{uuid.uuid4().hex[:8]}@eduquality-test.com", "password": PASSWORD,
-            "first_name": "A", "last_name": "B", "role_code": "dean", "university_id": university_id}
+    body = {
+        "email": f"s_{uuid.uuid4().hex[:8]}@eduquality-test.com",
+        "first_name": "A", "last_name": "B",
+        "role_code": "dean", "university_id": university_id,
+    }
     r = client.post("/api/v1/users", json=body, headers=auth(client, admin))
-    assert r.status_code == 422 and r.json()["detail"] == "scope_required"
+    assert r.status_code == 422 and r.json()["detail"] == "faculty_required"
 
 
-def test_short_password_rejected(client, make_user, university_id):
+def test_short_password_rejected_when_accepting_invitation(
+    client, make_user, world, university_id, monkeypatch
+):
     admin = make_user("super_admin")
-    body = {"email": "x@eduquality-test.com", "password": "short", "first_name": "A", "last_name": "B",
-            "role_code": "student", "university_id": university_id}
-    assert client.post("/api/v1/users", json=body, headers=auth(client, admin)).status_code == 422
+    delivered = {}
+    monkeypatch.setattr(
+        "app.services.account_management.send_invitation_email",
+        lambda **kwargs: delivered.update(kwargs),
+    )
+    email = f"short_password_{uuid.uuid4().hex[:8]}@eduquality-test.com"
+    response = client.post("/api/v1/users", headers=auth(client, admin), json={
+        "email": email, "first_name": "A", "last_name": "B",
+        "role_code": "student", "university_id": university_id,
+        "faculty_id": world["faculty_id"], "department_id": world["department_id"],
+        "program_id": world["program_id"],
+    })
+    assert response.status_code == 201
+    token = parse_qs(urlparse(delivered["invitation_url"]).query)["token"][0]
+    try:
+        accepted = client.post("/api/v1/users/invitations/accept", json={
+            "token": token, "password": "short",
+        })
+        assert accepted.status_code == 422
+    finally:
+        with SessionLocal() as db:
+            user_ids = select(Users.id).where(Users.email == email)
+            db.execute(delete(UserInvitations).where(UserInvitations.user_id.in_(user_ids)))
+            db.execute(delete(Users).where(Users.email == email))
+            db.commit()
 
 
 def test_google_login_rejects_unregistered_user(client, monkeypatch):
