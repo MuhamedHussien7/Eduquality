@@ -15,7 +15,7 @@ const ROLES = [
 ];
 
 export default function Login() {
-  const { user, login } = useAuth();
+  const { user, login, logout } = useAuth();
   const navigate = useNavigate();
   const [selectedRole, setSelectedRole] = useState(null);
   const [email, setEmail] = useState("");
@@ -49,6 +49,7 @@ export default function Login() {
       );
 
       if (!hasSelectedRole) {
+        logout();
         setError("تم التحقق من الحساب، لكن هذا الحساب لا يمتلك الدور المختار. اختر الدور الصحيح أو تواصل مع مسؤول النظام.");
         return;
       }
