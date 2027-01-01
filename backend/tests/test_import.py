@@ -1,10 +1,14 @@
 import uuid
 from io import BytesIO
+from types import SimpleNamespace
+
+from fastapi import HTTPException
 
 import pytest
 from openpyxl import Workbook, load_workbook
 from sqlalchemy import text
 
+from app.api.v1.imports import _university_id
 from app.core.database import SessionLocal
 from tests.helpers import auth, make_xlsx
 
@@ -126,3 +130,72 @@ def test_template_contains_real_codes_and_is_importable(client, world):
     # the untouched template parses (its sample codes don't exist, so it reports errors but does not crash)
     rep = post(client, world, "preview", r.content).json()
     assert rep["found_any"] and not rep["committed"]
+
+
+def test_import_rejects_ambiguous_university_assignments(monkeypatch):
+    from app.api.v1 import imports as import_routes
+
+    monkeypatch.setattr(import_routes, "get_user_roles", lambda db, user_id: [
+        {"university_id": 11}, {"university_id": 22},
+    ])
+    with pytest.raises(HTTPException) as exc:
+        _university_id(None, SimpleNamespace(id=7))
+    assert exc.value.status_code == 403
+    assert exc.value.detail == "ambiguous_university"
+
+
+def test_import_accepts_multiple_roles_in_same_university(monkeypatch):
+    from app.api.v1 import imports as import_routes
+
+    monkeypatch.setattr(import_routes, "get_user_roles", lambda db, user_id: [
+        {"university_id": 11}, {"university_id": 11},
+    ])
+    assert _university_id(None, SimpleNamespace(id=7)) == 11
+
+
+def test_section_delivery_mode_validation_and_existing_section_update(client, world):
+    # The enrollment import creates the default section first.
+    assert post(client, world, "commit", good_file(world)).json()["committed"]
+    t = world["tag"]
+    section_file = make_xlsx({"الشعب": [
+        ["كود المقرر", "العام الدراسي", "الفصل الدراسي", "كود الشعبة", "السعة", "نمط الدراسة"],
+        [t + "C1", world["year"], world["sem"], "1", 30, "ONLINE"],
+    ]})
+    rep = post(client, world, "commit", section_file).json()
+    assert rep["committed"] and sheet(rep, "sections")["updated"] == 1
+
+    with SessionLocal() as db:
+        capacity, mode = db.execute(text(
+            "SELECT cs.capacity, cs.delivery_mode FROM course_sections cs "
+            "JOIN courses c ON c.id=cs.course_id WHERE c.course_code=:code AND cs.section_code='1'"
+        ), {"code": t + "C1"}).one()
+    assert (capacity, mode) == (30, "online")
+
+    changed = make_xlsx({"الشعب": [
+        ["كود المقرر", "العام الدراسي", "الفصل الدراسي", "كود الشعبة", "السعة", "نمط الدراسة"],
+        [t + "C1", world["year"], world["sem"], "1", 40, "hybrid"],
+    ]})
+    updated = post(client, world, "commit", changed).json()
+    assert updated["committed"] and sheet(updated, "sections")["updated"] == 1
+    with SessionLocal() as db:
+        capacity, mode = db.execute(text(
+            "SELECT cs.capacity, cs.delivery_mode FROM course_sections cs "
+            "JOIN courses c ON c.id=cs.course_id WHERE c.course_code=:code AND cs.section_code='1'"
+        ), {"code": t + "C1"}).one()
+    assert (capacity, mode) == (40, "hybrid")
+
+
+def test_section_rejects_unknown_delivery_mode_and_rolls_back(client, world):
+    t = world["tag"]
+    data = make_xlsx({
+        "المواد": [["كود المقرر", "اسم المقرر"], [t + "C1", "Networks"]],
+        "الشعب": [
+            ["كود المقرر", "العام الدراسي", "الفصل الدراسي", "كود الشعبة", "نمط الدراسة"],
+            [t + "C1", world["year"], world["sem"], "1", "remote"],
+        ],
+    })
+    rep = post(client, world, "commit", data).json()
+    errors = sheet(rep, "sections")["errors"]
+    assert not rep["ok"] and not rep["committed"]
+    assert errors and "نمط الدراسة" in errors[0]["message"]
+    assert counts() == [0, 0, 0]
