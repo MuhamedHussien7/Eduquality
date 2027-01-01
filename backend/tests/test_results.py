@@ -5,8 +5,10 @@ from docx import Document
 from sqlalchemy import text
 
 from app.core.database import SessionLocal
+from app.core.security import decode_access_token
+from app.models import Universities
 from tests.helpers import auth
-from tests.test_surveys import (API, _faculty_id, client_token, make_survey, setup, surveys_of)  # noqa: F401
+from tests.test_surveys import (API, _faculty_id, add_cross_university_assignment, client_token, make_survey, setup, surveys_of)  # noqa: F401
 
 COMMENTS = [  # one dict per response: (liked, disliked, suggestion)
     {"liked": "الشرح ممتاز والدكتور متعاون جدا T_TESTCOMMENT", "disliked": "عدم اتاحة كل المحاضرات اونلاين", "suggestion": "توفير برامج من الكلية"},
@@ -135,6 +137,25 @@ def test_word_report(client, filled):
         row = db.execute(text("SELECT report_kind, output_format, status, survey_analysis_run_id IS NOT NULL, content->>'overall' "
                               "FROM generated_reports WHERE id=:i"), {"i": int(r.headers["x-report-id"])}).one()
     assert tuple(row) == ("survey_analysis", "docx", "draft", True, "85.0")
+
+
+
+def test_results_endpoints_reject_ambiguous_university_assignments(client, setup):
+    survey = make_survey(client, setup)
+    user_id = decode_access_token(setup["h"]["Authorization"].split()[1])
+    other_university_id = add_cross_university_assignment(user_id)
+    try:
+        sid = survey["id"]
+        checks = (
+            client.get(f"{API}/surveys/{sid}/results", headers=setup["h"]),
+            client.post(f"{API}/surveys/{sid}/analysis", headers=setup["h"]),
+            client.post(f"{API}/surveys/{sid}/report", headers=setup["h"]),
+        )
+        assert [response.status_code for response in checks] == [404, 404, 404]
+    finally:
+        with SessionLocal() as db:
+            db.delete(db.get(Universities, other_university_id))
+            db.commit()
 
 
 def test_permissions(client, make_user, filled):
