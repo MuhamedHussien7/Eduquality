@@ -7,6 +7,7 @@ from app.models import Users
 from app.services.import_template import build_template
 from app.services.importer import FileError, run_import
 from app.services.users import get_user_roles
+from app.services.survey_access import get_user_academic_scope
 
 router = APIRouter(prefix="/import", tags=["import"])
 MAX_BYTES = 5 * 1024 * 1024
@@ -23,6 +24,14 @@ def _university_id(db: Session, user: Users) -> int:
     return next(iter(university_ids))
 
 
+
+def _scope(db: Session, user: Users) -> dict:
+    scope = get_user_academic_scope(db, user.id, {"data.import"})
+    if scope is None:
+        raise HTTPException(403, "ambiguous_university")
+    return scope
+
+
 async def _read(file: UploadFile) -> bytes:
     if not (file.filename or "").lower().endswith(".xlsx"):
         raise HTTPException(422, "xlsx_only")
@@ -34,14 +43,14 @@ async def _read(file: UploadFile) -> bytes:
 
 @router.get("/template")
 def download_template(db: Session = Depends(get_db), user: Users = Depends(require_permission("data.import"))):
-    content = build_template(db, _university_id(db, user))
+    content = build_template(db, _university_id(db, user), _scope(db, user))
     return Response(content, media_type=XLSX,
                     headers={"Content-Disposition": 'attachment; filename="eduquality_import_template.xlsx"'})
 
 
 def _run(db, user, data, commit):
     try:
-        return run_import(db, _university_id(db, user), data, commit=commit, user_id=user.id)
+        return run_import(db, _university_id(db, user), data, commit=commit, user_id=user.id, scope=_scope(db, user))
     except FileError:
         raise HTTPException(422, "invalid_file")
 
