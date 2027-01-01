@@ -6,7 +6,7 @@ from app.core.database import get_db
 from app.models import GeneratedReports, Surveys, Users
 from app.services.analysis import compute_results, public, save_run
 from app.services.report_docx import build_report
-from app.services.users import get_user_roles
+from app.services.users import get_single_user_university_id
 
 router = APIRouter(tags=["results"])
 viewer = require_any_permission("survey.view_results", "survey.analyze", "survey.generate")
@@ -16,9 +16,9 @@ DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
 def _survey(db: Session, user: Users, survey_id: int) -> Surveys:
-    roles = get_user_roles(db, user.id)
+    university_id = get_single_user_university_id(db, user.id)
     s = db.get(Surveys, survey_id)
-    if s is None or not roles or s.university_id != roles[0]["university_id"]:
+    if s is None or university_id is None or s.university_id != university_id:
         raise HTTPException(404, "not_found")
     return s
 
