@@ -1,7 +1,10 @@
 import uuid
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import text, select, delete
+
+from app.models import Faculties, Universities, Users, Roles, UserRoles
+from app.services.users import create_user
 
 from app.core.database import SessionLocal
 from tests.helpers import auth
@@ -133,3 +136,126 @@ def test_writes_are_audited(client, admin, university_id):
         actions = [r[0] for r in db.execute(text(
             "SELECT action FROM audit_logs WHERE entity_type='faculty' AND entity_id=:i ORDER BY id"), {"i": f["id"]})]
     assert actions == ["faculty.create", "faculty.update"]
+
+
+
+def test_organization_data_is_isolated_between_universities(
+    client, admin, university_id
+):
+    other_code = "T_UNI_" + uuid.uuid4().hex[:8]
+    other_email = f"other_{uuid.uuid4().hex[:8]}@eduquality-test.com"
+    with SessionLocal() as db:
+        other_university = Universities(name="جامعة اختبار أخرى", code=other_code)
+        db.add(other_university)
+        db.flush()
+        other_university_id = other_university.id
+        create_user(
+            db, email=other_email, password="Test-pass-123",
+            first_name="Other", last_name="Admin", role_code="super_admin",
+            university_id=other_university_id,
+        )
+
+    other_admin = auth(client, other_email)
+    suffix = code()
+    faculty = client.post(f"{API}/faculties", headers=other_admin, json={
+        "university_id": other_university_id, "name": "كلية الجامعة الأخرى", "code": suffix,
+    })
+    assert faculty.status_code == 201, faculty.text
+    faculty_id = faculty.json()["id"]
+    department = client.post(f"{API}/departments", headers=other_admin, json={
+        "faculty_id": faculty_id, "name": "قسم الجامعة الأخرى", "code": suffix + "D",
+    })
+    assert department.status_code == 201, department.text
+    department_id = department.json()["id"]
+    program = client.post(f"{API}/programs", headers=other_admin, json={
+        "department_id": department_id, "name": "برنامج الجامعة الأخرى", "code": suffix + "P",
+    })
+    assert program.status_code == 201, program.text
+    year = client.post(f"{API}/academic-years", headers=other_admin, json={
+        "university_id": other_university_id, "name": suffix + "Y",
+        "start_date": "2090-09-01", "end_date": "2091-06-30",
+    })
+    assert year.status_code == 201, year.text
+    year_id = year.json()["id"]
+    semester = client.post(f"{API}/semesters", headers=other_admin, json={
+        "academic_year_id": year_id, "name": "الفصل الآخر",
+        "start_date": "2091-02-01", "end_date": "2091-06-01",
+    })
+    assert semester.status_code == 201, semester.text
+    semester_id = semester.json()["id"]
+
+    # Lists are always scoped, even when the caller omits a university filter.
+    own_faculties = client.get(f"{API}/faculties", headers=admin)
+    assert own_faculties.status_code == 200
+    assert faculty_id not in {row["id"] for row in own_faculties.json()}
+    assert client.get(f"{API}/departments?faculty_id={faculty_id}", headers=admin).json() == []
+    assert client.get(f"{API}/programs?department_id={department_id}", headers=admin).json() == []
+    assert client.get(f"{API}/academic-years?university_id={other_university_id}", headers=admin).json() == []
+    assert client.get(f"{API}/semesters?academic_year_id={year_id}", headers=admin).json() == []
+
+    # Parent references from another university are hidden as not found.
+    assert client.post(f"{API}/faculties", headers=admin, json={
+        "university_id": other_university_id, "name": "ممنوع", "code": suffix + "X",
+    }).status_code == 404
+    assert client.post(f"{API}/departments", headers=admin, json={
+        "faculty_id": faculty_id, "name": "ممنوع", "code": suffix + "XD",
+    }).status_code == 404
+    assert client.post(f"{API}/programs", headers=admin, json={
+        "department_id": department_id, "name": "ممنوع", "code": suffix + "XP",
+    }).status_code == 404
+    assert client.post(f"{API}/academic-years", headers=admin, json={
+        "university_id": other_university_id, "name": suffix + "XY",
+        "start_date": "2090-09-01", "end_date": "2091-06-30",
+    }).status_code == 404
+    assert client.post(f"{API}/semesters", headers=admin, json={
+        "academic_year_id": year_id, "name": "ممنوع",
+        "start_date": "2091-02-01", "end_date": "2091-06-01",
+    }).status_code == 404
+
+    # Direct ID access cannot update or delete foreign records.
+    assert client.patch(f"{API}/faculties/{faculty_id}", headers=admin, json={"name": "تعديل ممنوع"}).status_code == 404
+    assert client.patch(f"{API}/departments/{department_id}", headers=admin, json={"name": "تعديل ممنوع"}).status_code == 404
+    assert client.patch(f"{API}/programs/{program.json()['id']}", headers=admin, json={"name": "تعديل ممنوع"}).status_code == 404
+    assert client.patch(f"{API}/academic-years/{year_id}", headers=admin, json={"name": "تعديل ممنوع"}).status_code == 404
+    assert client.patch(f"{API}/semesters/{semester_id}", headers=admin, json={"name": "تعديل ممنوع"}).status_code == 404
+    assert client.delete(f"{API}/faculties/{faculty_id}", headers=admin).status_code == 404
+    assert client.delete(f"{API}/departments/{department_id}", headers=admin).status_code == 404
+    assert client.delete(f"{API}/programs/{program.json()['id']}", headers=admin).status_code == 404
+    assert client.delete(f"{API}/academic-years/{year_id}", headers=admin).status_code == 404
+    assert client.delete(f"{API}/semesters/{semester_id}", headers=admin).status_code == 404
+
+    with SessionLocal() as db:
+        db.execute(delete(Users).where(Users.email == other_email))
+        db.execute(delete(Universities).where(Universities.id == other_university_id))
+        db.commit()
+
+
+def test_organization_crud_rejects_ambiguous_university_assignments(
+    client, make_user, university_id
+):
+    email = make_user("super_admin")
+    other_code = "T_AMB_" + uuid.uuid4().hex[:8]
+    with SessionLocal() as db:
+        other = Universities(name="جامعة تعيين إضافي", code=other_code)
+        db.add(other)
+        db.flush()
+        user = db.scalar(select(Users).where(Users.email == email))
+        role = db.scalar(select(Roles).where(Roles.code == "quality_officer", Roles.university_id.is_(None)))
+        faculty = Faculties(university_id=other.id, name="كلية إضافية", code=other_code + "F")
+        db.add(faculty)
+        db.flush()
+        db.add(UserRoles(user_id=user.id, role_id=role.id, university_id=other.id, faculty_id=faculty.id))
+        db.commit()
+        other_id = other.id
+        user_id = user.id
+
+    headers = auth(client, email)
+    assert client.get(f"{API}/faculties", headers=headers).status_code == 403
+    assert client.post(f"{API}/faculties", headers=headers, json={
+        "university_id": university_id, "name": "غير مسموح", "code": code(),
+    }).status_code == 403
+
+    with SessionLocal() as db:
+        db.execute(delete(Users).where(Users.id == user_id))
+        db.execute(delete(Universities).where(Universities.id == other_id))
+        db.commit()

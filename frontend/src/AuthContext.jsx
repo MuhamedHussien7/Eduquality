@@ -36,14 +36,18 @@ export function AuthProvider({ children }) {
     const { access_token } = await api.login(email, password);
 
     tokenStore.set(access_token);
-    setUser(await api.me());
+    const authenticatedUser = await api.me();
+    setUser(authenticatedUser);
+    return authenticatedUser;
   }, []);
 
   const loginWithGoogle = useCallback(async (code) => {
     const { access_token } = await api.googleExchange(code);
 
     tokenStore.set(access_token);
-    setUser(await api.me());
+    const authenticatedUser = await api.me();
+    setUser(authenticatedUser);
+    return authenticatedUser;
   }, []);
 
   const value = useMemo(

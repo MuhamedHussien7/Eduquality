@@ -52,6 +52,11 @@ function FixRow({ entry, courses, onFix }) {
 export default function GenerateSurveys() {
   const { user } = useAuth();
   const universityId = user.roles[0]?.university_id;
+  const isSuperAdmin = user.roles.some((role) => role.code === "super_admin");
+  const facultyIds = user.roles
+    .filter((role) => role.code === "quality_officer" && role.faculty_id != null)
+    .map((role) => role.faculty_id);
+  const facultyScopeKey = facultyIds.join(",");
 
   const [semesters, setSemesters] = useState([]);
   const [programs, setPrograms] = useState([]);
@@ -70,18 +75,30 @@ export default function GenerateSurveys() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    Promise.all([org.years.list({ university_id: universityId }), org.semesters.list(), org.programs.list(), surveyApi.templates(), surveyApi.courses()])
-      .then(([years, sems, progs, tpls, crs]) => {
+    const assignedFaculties = new Set(facultyIds);
+    Promise.all([
+      org.years.list({ university_id: universityId }),
+      org.semesters.list(),
+      org.programs.list(),
+      org.departments.list(),
+      surveyApi.templates(),
+      surveyApi.courses(),
+    ]).then(([years, sems, progs, departments, tpls, crs]) => {
         const yearName = Object.fromEntries(years.map((y) => [y.id, y.name]));
         const current = years.find((y) => y.is_current);
         setSemesters(sems.filter((s) => yearName[s.academic_year_id]).map((s) => ({ id: s.id, label: `${yearName[s.academic_year_id]} — ${s.name}`, current: current?.id === s.academic_year_id })));
-        setPrograms(progs);
+        const allowedDepartmentIds = new Set(
+          departments
+            .filter((department) => isSuperAdmin || assignedFaculties.has(department.faculty_id))
+            .map((department) => department.id)
+        );
+        setPrograms(isSuperAdmin ? progs : progs.filter((program) => allowedDepartmentIds.has(program.department_id)));
         setTemplates(tpls);
         setCourses(crs);
         setGen((g) => ({ ...g, template_id: tpls[0]?.id ?? "" }));
       })
       .catch((e) => setError(errorMessage(e)));
-  }, [universityId]);
+  }, [universityId, isSuperAdmin, facultyScopeKey]);
 
   const review = useMemo(() => schedule?.entries.filter((e) => e.status === "ambiguous" || e.status === "unmatched") ?? [], [schedule]);
   const good = useMemo(() => schedule?.entries.filter((e) => e.status === "matched" || e.status === "manual") ?? [], [schedule]);
@@ -143,8 +160,8 @@ export default function GenerateSurveys() {
             </select>
           </div>
           <div className="field">
-            <label htmlFor="g-prog">البرنامج (اختياري)</label>
-            <select id="g-prog" value={form.program_id} onChange={(e) => setForm({ ...form, program_id: e.target.value })}>
+            <label htmlFor="g-prog">البرنامج {isSuperAdmin ? "(اختياري)" : "*"}</label>
+            <select id="g-prog" required={!isSuperAdmin} value={form.program_id} onChange={(e) => setForm({ ...form, program_id: e.target.value })}>
               <option value="">—</option>
               {programs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
@@ -159,7 +176,7 @@ export default function GenerateSurveys() {
             <span className="muted">أعمدة مطلوبة: كود المقرر أو اسم المقرر. اختيارية: المحاضر، اليوم، من، إلى، القاعة، الشعبة.</span>
           </div>
           <div className="step__actions">
-            <button type="submit" className="btn" disabled={!file || !form.semester_id || busy}>{busy && !schedule ? "جاري القراءة…" : "رفع وقراءة الجدول"}</button>
+            <button type="submit" className="btn" disabled={!file || !form.semester_id || (!isSuperAdmin && !form.program_id) || busy}>{busy && !schedule ? "جاري القراءة…" : "رفع وقراءة الجدول"}</button>
           </div>
         </form>
         {error && <p className="form-error" role="alert">{error}</p>}
