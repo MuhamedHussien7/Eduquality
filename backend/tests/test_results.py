@@ -1,14 +1,15 @@
 from io import BytesIO
+import uuid
 
 import pytest
 from docx import Document
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from app.core.database import SessionLocal
 from app.core.security import decode_access_token
-from app.models import Universities
-from tests.helpers import auth
-from tests.test_surveys import (API, _faculty_id, add_cross_university_assignment, client_token, make_survey, setup, surveys_of)  # noqa: F401
+from app.models import Courses, Departments, Faculties, FacultyMembers, InstructorAssignments, Programs, Surveys, Universities
+from tests.helpers import auth, make_xlsx
+from tests.test_surveys import (API, _faculty_id, add_cross_university_assignment, client_token, generate, make_survey, setup, surveys_of, upload)  # noqa: F401
 
 COMMENTS = [  # one dict per response: (liked, disliked, suggestion)
     {"liked": "الشرح ممتاز والدكتور متعاون جدا T_TESTCOMMENT", "disliked": "عدم اتاحة كل المحاضرات اونلاين", "suggestion": "توفير برامج من الكلية"},
@@ -265,3 +266,77 @@ def test_report_layout_matches_the_faculty_template(client, filled):
         for a, b in (("color", "sz"), ("sz", "szCs"), ("szCs", "u"), ("u", "rtl")):
             if a in names and b in names:
                 assert names.index(a) < names.index(b), names
+
+ 
+
+def test_faculty_member_only_sees_assigned_course_surveys(client, setup, make_user):
+    make_survey(client, setup)
+    items = surveys_of(client, setup)
+    first = next(item for item in items if item["course_code"].endswith("C1"))
+    second = next(item for item in items if item["course_code"].endswith("C2"))
+
+    email = make_user(
+        "faculty_member", faculty_id=setup["faculty_id"],
+        department_id=setup["department_id"], program_id=setup["program_id"],
+    )
+    headers = auth(client, email)
+    user_id = decode_access_token(headers["Authorization"].split()[1])
+    with SessionLocal() as db:
+        university_id = db.scalar(select(Faculties.university_id).where(Faculties.id == setup["faculty_id"]))
+        member = FacultyMembers(
+            user_id=user_id, university_id=university_id,
+            employee_code="T_EMP_" + uuid.uuid4().hex[:8],
+        )
+        db.add(member)
+        db.flush()
+        section_id = db.scalar(select(Surveys.course_section_id).where(Surveys.id == first["id"]))
+        db.add(InstructorAssignments(faculty_member_id=member.id, course_section_id=section_id))
+        db.commit()
+
+    visible = client.get(f"{API}/surveys", headers=headers)
+    assert visible.status_code == 200
+    assert [item["id"] for item in visible.json()] == [first["id"]]
+    assert client.get(f"{API}/surveys/{first['id']}/results", headers=headers).status_code == 200
+    assert client.get(f"{API}/surveys/{second['id']}/results", headers=headers).status_code == 404
+
+ 
+
+def test_department_head_only_sees_surveys_in_assigned_department(client, setup, make_user):
+    make_survey(client, setup)
+    suffix = setup["t"] + "OTHER"
+    faculty_id = setup["faculty_id"]
+    department = client.post(f"{API}/departments", headers=setup["h"], json={
+        "faculty_id": faculty_id, "name": "قسم آخر داخل الكلية", "code": suffix + "D",
+    })
+    assert department.status_code == 201, department.text
+    program = client.post(f"{API}/programs", headers=setup["h"], json={
+        "department_id": department.json()["id"], "name": "برنامج آخر", "code": suffix + "P",
+    })
+    assert program.status_code == 201, program.text
+    with SessionLocal() as db:
+        university_id = db.scalar(select(Faculties.university_id).where(Faculties.id == faculty_id))
+        db.add(Courses(
+            university_id=university_id, department_id=department.json()["id"],
+            course_code=suffix, name="مقرر القسم الآخر",
+        ))
+        db.commit()
+
+    schedule_file = make_xlsx({"الجدول": [["course_code"], [suffix]]})
+    other_upload = upload(client, setup, data=schedule_file, program_id=program.json()["id"])
+    assert other_upload.status_code == 201, other_upload.text
+    generated = generate(client, setup, other_upload.json()["id"])
+    assert generated.status_code == 200, generated.text
+    other_survey = next(item for item in surveys_of(client, setup) if item["course_code"] == suffix)
+    own_survey = next(item for item in surveys_of(client, setup) if item["course_code"].endswith("C1"))
+
+    head_email = make_user(
+        "dept_head", faculty_id=setup["faculty_id"], department_id=setup["department_id"]
+    )
+    head = auth(client, head_email)
+    visible = client.get(f"{API}/surveys", headers=head)
+    assert visible.status_code == 200
+    visible_ids = {item["id"] for item in visible.json()}
+    assert own_survey["id"] in visible_ids
+    assert other_survey["id"] not in visible_ids
+    assert client.get(f"{API}/surveys/{own_survey['id']}/results", headers=head).status_code == 200
+    assert client.get(f"{API}/surveys/{other_survey['id']}/results", headers=head).status_code == 404
