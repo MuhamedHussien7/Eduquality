@@ -96,8 +96,16 @@ def survey_scope_clause(scope: dict):
     if department_ids:
         section_ids = select(CourseSections.id).join(
             Courses, Courses.id == CourseSections.course_id
-        ).where(Courses.department_id.in_(department_ids))
-        program_ids = select(Programs.id).where(Programs.department_id.in_(department_ids))
+        ).where(
+            Courses.university_id == scope["university_id"],
+            Courses.department_id.in_(department_ids),
+        )
+        program_ids = select(Programs.id).join(
+            Departments, Departments.id == Programs.department_id
+        ).join(Faculties, Faculties.id == Departments.faculty_id).where(
+            Faculties.university_id == scope["university_id"],
+            Departments.id.in_(department_ids),
+        )
         conditions.extend([
             Surveys.course_section_id.in_(section_ids),
             Surveys.program_id.in_(program_ids),
@@ -115,11 +123,15 @@ def course_scope_clause(scope: dict):
 
     conditions = []
     if scope["department_ids"]:
+        conditions.append(Courses.university_id == scope["university_id"])
         conditions.append(Courses.department_id.in_(scope["department_ids"]))
     if scope["course_section_ids"]:
         conditions.append(Courses.id.in_(
-            select(CourseSections.course_id).where(
-                CourseSections.id.in_(scope["course_section_ids"])
+            select(CourseSections.course_id).join(
+                Courses, Courses.id == CourseSections.course_id
+            ).where(
+                CourseSections.id.in_(scope["course_section_ids"]),
+                Courses.university_id == scope["university_id"],
             )
         ))
     return or_(*conditions) if conditions else false()
