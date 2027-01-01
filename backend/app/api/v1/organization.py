@@ -6,7 +6,7 @@ from sqlalchemy import select, update
 
 from app.api.v1.crud import make_crud_router
 from app.models import (AcademicRecords, AcademicYears, Courses, CourseSections, Departments,
-                        FacultyMembers, Faculties, Programs, Semesters, Students)
+                        FacultyMembers, Faculties, Programs, Semesters, Students, Universities)
 from app.services.users import get_single_user_university_id
 
 router = APIRouter()
@@ -47,38 +47,47 @@ def _semester_scope(db, user):
 
 
 def _validate_faculty_create(db, data, user):
+    from fastapi import HTTPException
+    if db.get(Universities, data.university_id) is None:
+        raise HTTPException(422, "invalid_reference")
     if data.university_id != _university_id(db, user):
-        from fastapi import HTTPException
         raise HTTPException(404, "not_found")
 
 
 def _validate_department_create(db, data, user):
-    if db.scalar(select(Faculties.id).where(
-        Faculties.id == data.faculty_id, _faculty_scope(db, user)
-    )) is None:
-        from fastapi import HTTPException
+    from fastapi import HTTPException
+    parent = db.get(Faculties, data.faculty_id)
+    if parent is None:
+        raise HTTPException(422, "invalid_reference")
+    if parent.university_id != _university_id(db, user):
         raise HTTPException(404, "not_found")
 
 
 def _validate_program_create(db, data, user):
-    if db.scalar(select(Departments.id).where(
-        Departments.id == data.department_id, _department_scope(db, user)
+    from fastapi import HTTPException
+    parent = db.get(Departments, data.department_id)
+    if parent is None:
+        raise HTTPException(422, "invalid_reference")
+    if db.scalar(select(Faculties.id).where(
+        Faculties.id == parent.faculty_id, _faculty_scope(db, user)
     )) is None:
-        from fastapi import HTTPException
         raise HTTPException(404, "not_found")
 
 
 def _validate_year_create(db, data, user):
+    from fastapi import HTTPException
+    if db.get(Universities, data.university_id) is None:
+        raise HTTPException(422, "invalid_reference")
     if data.university_id != _university_id(db, user):
-        from fastapi import HTTPException
         raise HTTPException(404, "not_found")
 
 
 def _validate_semester_create(db, data, user):
-    if db.scalar(select(AcademicYears.id).where(
-        AcademicYears.id == data.academic_year_id, _year_scope(db, user)
-    )) is None:
-        from fastapi import HTTPException
+    from fastapi import HTTPException
+    parent = db.get(AcademicYears, data.academic_year_id)
+    if parent is None:
+        raise HTTPException(422, "invalid_reference")
+    if parent.university_id != _university_id(db, user):
         raise HTTPException(404, "not_found")
 
 Name = Field(min_length=1, max_length=200)
