@@ -247,7 +247,7 @@ def test_quality_framework_tree_is_isolated_between_universities(
         db.add(faculty)
         db.flush()
         create_user(
-            db, email=other_email, password="SecureTestPassword123",
+            db, email=other_email, password="Test-pass-123",
             first_name="Quality", last_name="Officer", role_code="quality_officer",
             university_id=other_id, faculty_id=faculty.id,
         )
