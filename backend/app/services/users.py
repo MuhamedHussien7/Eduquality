@@ -85,3 +85,14 @@ def create_user(
     ))
     db.commit()
     return user
+
+
+
+def get_single_user_university_id(db: Session, user_id: int) -> int | None:
+    """Return a university only when every role assignment has the same non-null university."""
+    university_ids = set(db.scalars(
+        select(UserRoles.university_id).where(UserRoles.user_id == user_id)
+    ).all())
+    if not university_ids or None in university_ids or len(university_ids) != 1:
+        return None
+    return next(iter(university_ids))
