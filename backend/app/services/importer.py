@@ -23,6 +23,7 @@ MAX_ERRORS_PER_SHEET = 100
 UNUSABLE_PASSWORD = "!unusable"   # never matches a real bcrypt hash -> the account cannot log in
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 ENROLLMENT_STATUSES = {"enrolled", "dropped", "withdrawn", "completed"}
+DELIVERY_MODES = {"onsite", "online", "hybrid"}
 
 
 def norm(value) -> str:
@@ -329,7 +330,10 @@ def handle_section(ctx: Context, r: dict, rep: SheetReport, seen: set):
         raise RowError("الشعبة مكررة في الملف")
     seen.add(key)
     capacity = to_int(r.get("capacity", ""), "السعة")
-    mode = r.get("delivery_mode") or None
+    mode = (r.get("delivery_mode") or "").strip().lower() or None
+    if mode and mode not in DELIVERY_MODES:
+        allowed = ", ".join(sorted(DELIVERY_MODES))
+        raise RowError(f"نمط الدراسة '{mode}' غير صالح (المسموح: {allowed})")
     sec, created = get_or_create_section(ctx, course, sem_id, code, capacity=capacity, delivery_mode=mode)
     if created:
         rep.created += 1
