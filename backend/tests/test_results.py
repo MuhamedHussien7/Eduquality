@@ -265,3 +265,35 @@ def test_report_layout_matches_the_faculty_template(client, filled):
         for a, b in (("color", "sz"), ("sz", "szCs"), ("szCs", "u"), ("u", "rtl")):
             if a in names and b in names:
                 assert names.index(a) < names.index(b), names
+
+ 
+
+def test_faculty_member_only_sees_assigned_course_surveys(client, setup, make_user):
+    make_survey(client, setup)
+    items = surveys_of(client, setup)
+    first = next(item for item in items if item["course_code"].endswith("C1"))
+    second = next(item for item in items if item["course_code"].endswith("C2"))
+
+    email = make_user(
+        "faculty_member", faculty_id=setup["faculty_id"],
+        department_id=setup["department_id"], program_id=setup["program_id"],
+    )
+    headers = auth(client, email)
+    user_id = decode_access_token(headers["Authorization"].split()[1])
+    with SessionLocal() as db:
+        university_id = db.scalar(select(Faculties.university_id).where(Faculties.id == setup["faculty_id"]))
+        member = FacultyMembers(
+            user_id=user_id, university_id=university_id,
+            employee_code="T_EMP_" + uuid.uuid4().hex[:8],
+        )
+        db.add(member)
+        db.flush()
+        section_id = db.scalar(select(Surveys.course_section_id).where(Surveys.id == first["id"]))
+        db.add(InstructorAssignments(faculty_member_id=member.id, course_section_id=section_id))
+        db.commit()
+
+    visible = client.get(f"{API}/surveys", headers=headers)
+    assert visible.status_code == 200
+    assert [item["id"] for item in visible.json()] == [first["id"]]
+    assert client.get(f"{API}/surveys/{first['id']}/results", headers=headers).status_code == 200
+    assert client.get(f"{API}/surveys/{second['id']}/results", headers=headers).status_code == 404
