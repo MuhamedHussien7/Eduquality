@@ -1,9 +1,11 @@
 import uuid
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from app.core.database import SessionLocal
+from app.core.security import decode_access_token
+from app.models import Courses, Departments, Faculties, Programs, Roles, Universities, UserRoles
 from tests.helpers import auth, make_xlsx
 
 API = "/api/v1"
@@ -28,6 +30,23 @@ def setup(client, world):
     year = next(y for y in years if y["name"] == world["year"])
     sem = client.get(f"{API}/semesters?academic_year_id={year['id']}", headers=h).json()[0]
     return {**world, "semester_id": sem["id"], "t": t}
+
+
+
+def add_cross_university_assignment(user_id):
+    with SessionLocal() as db:
+        university = Universities(
+            name="T Cross-University",
+            code="T_" + uuid.uuid4().hex[:8],
+        )
+        db.add(university)
+        db.flush()
+        role_id = db.scalar(select(Roles.id).where(
+            Roles.code == "quality_officer", Roles.university_id.is_(None)
+        ))
+        db.add(UserRoles(user_id=user_id, role_id=role_id, university_id=university.id))
+        db.commit()
+        return university.id
 
 
 def schedule_file(t):
@@ -261,7 +280,148 @@ def _faculty_id(setup):
         return db.execute(text("SELECT id FROM faculties WHERE code=:c"), {"c": setup["tag"]}).scalar_one()
 
 
+
+def test_survey_endpoints_reject_ambiguous_university_assignments(client, setup):
+    user_id = decode_access_token(setup["h"]["Authorization"].split()[1])
+    other_university_id = add_cross_university_assignment(user_id)
+    try:
+        for endpoint in ("/surveys", "/courses", "/survey-templates"):
+            response = client.get(f"{API}{endpoint}", headers=setup["h"])
+            assert response.status_code == 403
+            assert response.json()["detail"] == "ambiguous_university"
+    finally:
+        with SessionLocal() as db:
+            db.delete(db.get(Universities, other_university_id))
+            db.commit()
+
+
 def test_course_list_for_manual_matching(client, setup):
     items = client.get(f"{API}/courses", headers=setup["h"]).json()
     mine = [c["code"] for c in items if c["code"].startswith(setup["t"])]
     assert sorted(mine) == [setup["t"] + "C1", setup["t"] + "C2"]
+
+ 
+
+def test_schedule_upload_and_manual_matching_respect_academic_scope(client, setup):
+    other_code = "T_SCHED_" + uuid.uuid4().hex[:8]
+    with SessionLocal() as db:
+        other = Universities(name="جامعة جدول أخرى", code=other_code)
+        db.add(other)
+        db.flush()
+        other_id = other.id
+        faculty = Faculties(university_id=other_id, name="كلية أخرى", code=other_code + "F")
+        db.add(faculty)
+        db.flush()
+        department = Departments(faculty_id=faculty.id, name="قسم آخر", code=other_code + "D")
+        db.add(department)
+        db.flush()
+        foreign_program = Programs(department_id=department.id, name="برنامج آخر", code=other_code + "P")
+        db.add(foreign_program)
+        db.flush()
+        foreign_department_id = department.id
+        foreign_program_id = foreign_program.id
+        db.commit()
+
+    foreign_program_upload = upload(client, setup, program_id=foreign_program_id)
+    assert foreign_program_upload.status_code == 422
+    assert foreign_program_upload.json()["detail"] == "invalid_program"
+    foreign_department_upload = upload(client, setup, department_id=foreign_department_id)
+    assert foreign_department_upload.status_code == 422
+    assert foreign_department_upload.json()["detail"] == "invalid_department"
+
+    other_dept_code = "T_SCHED_LOCAL_" + uuid.uuid4().hex[:6]
+    local_department = client.post(f"{API}/departments", headers=setup["h"], json={
+        "faculty_id": setup["faculty_id"], "name": "قسم محلي آخر", "code": other_dept_code,
+    })
+    assert local_department.status_code == 201, local_department.text
+    local_department_id = local_department.json()["id"]
+    local_program = client.post(f"{API}/programs", headers=setup["h"], json={
+        "department_id": local_department_id, "name": "برنامج محلي آخر", "code": other_dept_code + "P",
+    })
+    assert local_program.status_code == 201, local_program.text
+
+    mismatch = upload(
+        client, setup, program_id=setup["program_id"], department_id=local_department_id
+    )
+    assert mismatch.status_code == 422
+    assert mismatch.json()["detail"] == "academic_scope_mismatch"
+
+    scoped_upload = upload(client, setup, program_id=setup["program_id"]).json()
+    with SessionLocal() as db:
+        outside_course = Courses(
+            university_id=university_id_for_faculty(db, setup["faculty_id"]),
+            department_id=local_department_id, course_code=other_dept_code + "C",
+            name="مقرر خارج البرنامج",
+        )
+        db.add(outside_course)
+        db.flush()
+        outside_course_id = outside_course.id
+    entry_id = scoped_upload["entries"][0]["id"]
+    rejected = client.patch(
+        f"{API}/schedule-entries/{entry_id}", headers=setup["h"],
+        json={"course_id": outside_course_id},
+    )
+    assert rejected.status_code == 422
+    assert rejected.json()["detail"] == "invalid_course"
+
+    with SessionLocal() as db:
+        db.delete(db.get(Universities, other_id))
+        db.commit()
+
+
+def university_id_for_faculty(db, faculty_id):
+    return db.scalar(select(Faculties.university_id).where(Faculties.id == faculty_id))
+
+ 
+
+def test_quality_officer_is_limited_to_assigned_faculty_for_schedule_generation(client, setup, make_user):
+    university_id = university_id_for_faculty_id(setup["faculty_id"])
+    suffix = "T_QSCOPE_" + uuid.uuid4().hex[:6]
+    faculty = client.post(f"{API}/faculties", headers=setup["h"], json={
+        "university_id": university_id, "name": "كلية خارج النطاق", "code": suffix + "F",
+    })
+    assert faculty.status_code == 201, faculty.text
+    department = client.post(f"{API}/departments", headers=setup["h"], json={
+        "faculty_id": faculty.json()["id"], "name": "قسم خارج النطاق", "code": suffix + "D",
+    })
+    assert department.status_code == 201, department.text
+    program = client.post(f"{API}/programs", headers=setup["h"], json={
+        "department_id": department.json()["id"], "name": "برنامج خارج النطاق", "code": suffix + "P",
+    })
+    assert program.status_code == 201, program.text
+    with SessionLocal() as db:
+        db.add(Courses(
+            university_id=university_id, department_id=department.json()["id"],
+            course_code=suffix + "C", name="مقرر خارج النطاق",
+        ))
+        db.commit()
+
+    officer_email = make_user("quality_officer", faculty_id=setup["faculty_id"])
+    officer = auth(client, officer_email)
+    visible_courses = client.get(f"{API}/courses", headers=officer)
+    assert visible_courses.status_code == 200
+    assert all(item["code"] != suffix + "C" for item in visible_courses.json())
+
+    no_scope = client.post(
+        f"{API}/schedules", headers=officer, data={"semester_id": setup["semester_id"]},
+        files={"file": ("schedule.xlsx", schedule_file(setup["t"]), XLSX)},
+    )
+    assert no_scope.status_code == 404
+    foreign_program = client.post(
+        f"{API}/schedules", headers=officer,
+        data={"semester_id": setup["semester_id"], "program_id": program.json()["id"]},
+        files={"file": ("schedule.xlsx", schedule_file(setup["t"]), XLSX)},
+    )
+    assert foreign_program.status_code == 404
+
+    own_program = client.post(
+        f"{API}/schedules", headers=officer,
+        data={"semester_id": setup["semester_id"], "program_id": setup["program_id"]},
+        files={"file": ("schedule.xlsx", schedule_file(setup["t"]), XLSX)},
+    )
+    assert own_program.status_code == 201, own_program.text
+
+
+def university_id_for_faculty_id(faculty_id):
+    with SessionLocal() as db:
+        return db.scalar(select(Faculties.university_id).where(Faculties.id == faculty_id))

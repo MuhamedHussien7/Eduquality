@@ -23,6 +23,7 @@ MAX_ERRORS_PER_SHEET = 100
 UNUSABLE_PASSWORD = "!unusable"   # never matches a real bcrypt hash -> the account cannot log in
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 ENROLLMENT_STATUSES = {"enrolled", "dropped", "withdrawn", "completed"}
+DELIVERY_MODES = {"onsite", "online", "hybrid"}
 
 
 def norm(value) -> str:
@@ -142,30 +143,61 @@ def to_int(text: str, label: str):
 
 
 class Context:
-    def __init__(self, db: Session, university_id: int):
+    def __init__(self, db: Session, university_id: int, scope: dict | None = None):
         self.db, self.uid = db, university_id
-        self.faculty_by_code = {norm(c): i for i, c in db.execute(
-            select(Faculties.id, Faculties.code).where(Faculties.university_id == university_id))}
+        self.scoped = scope is not None and not scope.get("all", False)
+        self.department_ids = set(scope.get("department_ids", ())) if self.scoped else set()
+        self.faculty_ids = set(scope.get("faculty_ids", ())) if self.scoped else set()
+        if self.scoped and self.department_ids:
+            self.faculty_ids.update(db.scalars(
+                select(Departments.faculty_id).where(Departments.id.in_(self.department_ids))
+            ).all())
+        self.program_ids = set(db.scalars(
+            select(Programs.id).where(Programs.department_id.in_(self.department_ids))
+        ).all()) if self.scoped and self.department_ids else set()
+        faculty_stmt = select(Faculties.id, Faculties.code).where(Faculties.university_id == university_id)
+        if self.scoped:
+            faculty_stmt = faculty_stmt.where(Faculties.id.in_(self.faculty_ids))
+        self.faculty_by_code = {norm(c): i for i, c in db.execute(faculty_stmt)}
         self.depts = defaultdict(list)       # code -> [(id, faculty_id)]
-        for i, c, f in db.execute(select(Departments.id, Departments.code, Departments.faculty_id)
-                                  .join(Faculties).where(Faculties.university_id == university_id)):
+        dept_stmt = select(Departments.id, Departments.code, Departments.faculty_id).join(Faculties).where(
+            Faculties.university_id == university_id)
+        if self.scoped:
+            dept_stmt = dept_stmt.where(Departments.id.in_(self.department_ids))
+        for i, c, f in db.execute(dept_stmt):
             self.depts[norm(c)].append((i, f))
         self.progs = defaultdict(list)       # code -> [(id, department_id)]
-        for i, c, d in db.execute(select(Programs.id, Programs.code, Programs.department_id)
-                                  .join(Departments).join(Faculties).where(Faculties.university_id == university_id)):
+        program_stmt = select(Programs.id, Programs.code, Programs.department_id).join(
+            Departments).join(Faculties).where(Faculties.university_id == university_id)
+        if self.scoped:
+            program_stmt = program_stmt.where(Departments.id.in_(self.department_ids))
+        for i, c, d in db.execute(program_stmt):
             self.progs[norm(c)].append((i, d))
         self.semesters = {(norm(y), norm(s)): i for i, y, s in db.execute(
             select(Semesters.id, AcademicYears.name, Semesters.name).join(AcademicYears)
             .where(AcademicYears.university_id == university_id))}
-        self.courses = {norm(c.course_code): c for c in db.scalars(
-            select(Courses).where(Courses.university_id == university_id))}
-        self.students = {norm(s.student_code): s for s in db.scalars(
-            select(Students).where(Students.university_id == university_id))}
+        course_stmt = select(Courses).where(Courses.university_id == university_id)
+        student_stmt = select(Students).where(Students.university_id == university_id)
+        if self.scoped:
+            course_stmt = course_stmt.where(Courses.department_id.in_(self.department_ids))
+            student_stmt = student_stmt.where(Students.program_id.in_(self.program_ids))
+        self.courses = {norm(c.course_code): c for c in db.scalars(course_stmt)}
+        self.students = {norm(s.student_code): s for s in db.scalars(student_stmt)}
         self.sections = {}
-        for s in db.scalars(select(CourseSections).join(Courses).where(Courses.university_id == university_id)):
-            self.sections[(s.course_id, s.semester_id, norm(s.section_code))] = s
-        self.enrollments = {(e.student_id, e.course_section_id): e for e in db.scalars(
-            select(Enrollments).join(Students).where(Students.university_id == university_id))}
+        section_stmt = select(CourseSections).join(Courses).where(Courses.university_id == university_id)
+        if self.scoped:
+            section_stmt = section_stmt.where(Courses.department_id.in_(self.department_ids))
+        for section in db.scalars(section_stmt):
+            self.sections[(section.course_id, section.semester_id, norm(section.section_code))] = section
+        enrollment_stmt = select(Enrollments).join(Students).join(CourseSections).join(
+            Courses, Courses.id == CourseSections.course_id
+        ).where(Students.university_id == university_id, Courses.university_id == university_id)
+        if self.scoped:
+            enrollment_stmt = enrollment_stmt.where(
+                Students.program_id.in_(self.program_ids),
+                Courses.department_id.in_(self.department_ids),
+            )
+        self.enrollments = {(e.student_id, e.course_section_id): e for e in db.scalars(enrollment_stmt)}
         self.student_role = get_system_role(db, "student")
 
     # ---- lookups ----
@@ -220,6 +252,8 @@ def handle_course(ctx: Context, r: dict, rep: SheetReport, seen: set):
     dept_id = ctx.department(r.get("department_code", ""), r.get("faculty_code", ""))
     c = ctx.courses.get(norm(code))
     if c is None:
+        if ctx.scoped and dept_id is None:
+            raise RowError("كود القسم مطلوب لإضافة مقرر داخل نطاق الكلية")
         c = Courses(university_id=ctx.uid, course_code=code, name=name, credit_hours=credit,
                     department_id=dept_id, description=r.get("description") or None)
         ctx.db.add(c)
@@ -268,6 +302,8 @@ def handle_student(ctx: Context, r: dict, rep: SheetReport, seen: set):
 
     s = ctx.students.get(norm(code))
     if s is None:
+        if ctx.scoped and program_id is None:
+            raise RowError("كود البرنامج مطلوب لإضافة طالب داخل نطاق الكلية")
         email = (email or f"{code}@students.invalid").lower()
         if ctx.db.scalars(select(Users.id).where(Users.email.ilike(email)).limit(1)).first():
             raise RowError(f"البريد الإلكتروني مستخدم بالفعل: {email}")
@@ -329,7 +365,10 @@ def handle_section(ctx: Context, r: dict, rep: SheetReport, seen: set):
         raise RowError("الشعبة مكررة في الملف")
     seen.add(key)
     capacity = to_int(r.get("capacity", ""), "السعة")
-    mode = r.get("delivery_mode") or None
+    mode = (r.get("delivery_mode") or "").strip().lower() or None
+    if mode and mode not in DELIVERY_MODES:
+        allowed = ", ".join(sorted(DELIVERY_MODES))
+        raise RowError(f"نمط الدراسة '{mode}' غير صالح (المسموح: {allowed})")
     sec, created = get_or_create_section(ctx, course, sem_id, code, capacity=capacity, delivery_mode=mode)
     if created:
         rep.created += 1
@@ -411,13 +450,13 @@ def read_sheet(ws, spec, rep: SheetReport):
     return out
 
 
-def run_import(db: Session, university_id: int, data: bytes, *, commit: bool, user_id: int | None = None) -> dict:
+def run_import(db: Session, university_id: int, data: bytes, *, commit: bool, user_id: int | None = None, scope: dict | None = None) -> dict:
     try:
         wb = load_workbook(BytesIO(data), data_only=True)
     except Exception:
         raise FileError("invalid_file")
 
-    ctx = Context(db, university_id)
+    ctx = Context(db, university_id, scope)
     by_name = {}
     for ws in wb.worksheets:
         by_name[norm(ws.title)] = ws
