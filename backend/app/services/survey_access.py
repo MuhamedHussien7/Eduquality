@@ -3,7 +3,7 @@
 A university boundary is necessary but not sufficient: each role must also stay
 within its assigned faculty, department, or teaching assignments.
 """
-from sqlalchemy import false, or_, select, true
+from sqlalchemy import and_, false, or_, select, true
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -123,16 +123,18 @@ def course_scope_clause(scope: dict):
 
     conditions = []
     if scope["department_ids"]:
-        conditions.append(Courses.university_id == scope["university_id"])
-        conditions.append(Courses.department_id.in_(scope["department_ids"]))
+        conditions.append(and_(
+            Courses.university_id == scope["university_id"],
+            Courses.department_id.in_(scope["department_ids"]),
+        ))
     if scope["course_section_ids"]:
-        conditions.append(Courses.id.in_(
-            select(CourseSections.course_id).join(
-                Courses, Courses.id == CourseSections.course_id
-            ).where(
-                CourseSections.id.in_(scope["course_section_ids"]),
-                Courses.university_id == scope["university_id"],
-            )
+        conditions.append(and_(
+            Courses.university_id == scope["university_id"],
+            Courses.id.in_(
+                select(CourseSections.course_id).where(
+                    CourseSections.id.in_(scope["course_section_ids"])
+                )
+            ),
         ))
     return or_(*conditions) if conditions else false()
 
