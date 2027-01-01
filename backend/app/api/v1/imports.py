@@ -17,7 +17,10 @@ def _university_id(db: Session, user: Users) -> int:
     roles = get_user_roles(db, user.id)
     if not roles:
         raise HTTPException(403, "forbidden")
-    return roles[0]["university_id"]
+    university_ids = {role.get("university_id") for role in roles}
+    if None in university_ids or len(university_ids) != 1:
+        raise HTTPException(403, "ambiguous_university")
+    return next(iter(university_ids))
 
 
 async def _read(file: UploadFile) -> bytes:
