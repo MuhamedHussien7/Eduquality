@@ -2,7 +2,10 @@ import uuid
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import text, select, delete
+
+from app.models import Faculties, Universities, Users
+from app.services.users import create_user
 
 from app.core.database import SessionLocal
 from tests.helpers import auth
@@ -226,3 +229,91 @@ def test_kpi_bulk_import_validates_numeric_target_precision(client, make_user, u
     assert "القيمة المستهدفة" in result["errors"][0]["errors"][0]
     assert result["rows"][0]["target_value"] == "9999999999.99"
     assert client.get(f"{API}/quality/kpis?criteria_id={criterion['id']}", headers=headers).json() == []
+
+
+
+def test_quality_framework_tree_is_isolated_between_universities(
+    client, make_user, world, university_id
+):
+    own_headers = auth(client, make_user("quality_officer", faculty_id=world["faculty_id"]))
+    other_code = "T_QUNI_" + uuid.uuid4().hex[:8]
+    other_email = f"quality_other_{uuid.uuid4().hex[:8]}@eduquality-test.com"
+    with SessionLocal() as db:
+        other = Universities(name="جامعة جودة أخرى", code=other_code)
+        db.add(other)
+        db.flush()
+        other_id = other.id
+        faculty = Faculties(university_id=other_id, name="كلية أخرى", code=other_code + "F")
+        db.add(faculty)
+        db.flush()
+        create_user(
+            db, email=other_email, password="SecureTestPassword123",
+            first_name="Quality", last_name="Officer", role_code="quality_officer",
+            university_id=other_id, faculty_id=faculty.id,
+        )
+
+    other_headers = auth(client, other_email)
+    suffix = code()
+    framework = client.post(f"{API}/quality/frameworks", headers=other_headers, json={
+        "university_id": other_id, "name": f"T_QUALITY_{suffix}",
+    })
+    assert framework.status_code == 201, framework.text
+    framework_id = framework.json()["id"]
+    standard = client.post(f"{API}/quality/standards", headers=other_headers, json={
+        "framework_id": framework_id, "code": suffix, "name": "معيار جامعة أخرى",
+    })
+    assert standard.status_code == 201, standard.text
+    standard_id = standard.json()["id"]
+    criterion = client.post(f"{API}/quality/criteria", headers=other_headers, json={
+        "standard_id": standard_id, "code": suffix + "C", "name": "عنصر جامعة أخرى",
+    })
+    assert criterion.status_code == 201, criterion.text
+    criterion_id = criterion.json()["id"]
+    kpi = client.post(f"{API}/quality/kpis", headers=other_headers, json={
+        "criteria_id": criterion_id, "name": "مؤشر جامعة أخرى",
+    })
+    assert kpi.status_code == 201, kpi.text
+    kpi_id = kpi.json()["id"]
+
+    visible = client.get(f"{API}/quality/frameworks", headers=own_headers)
+    assert visible.status_code == 200
+    assert framework_id not in {row["id"] for row in visible.json()}
+    assert client.get(f"{API}/quality/standards?framework_id={framework_id}", headers=own_headers).json() == []
+    assert client.get(f"{API}/quality/criteria?standard_id={standard_id}", headers=own_headers).json() == []
+    assert client.get(f"{API}/quality/kpis?criteria_id={criterion_id}", headers=own_headers).json() == []
+
+    assert client.post(f"{API}/quality/frameworks", headers=own_headers, json={
+        "university_id": other_id, "name": f"T_QUALITY_{suffix}_BLOCKED",
+    }).status_code == 404
+    assert client.post(f"{API}/quality/standards", headers=own_headers, json={
+        "framework_id": framework_id, "code": suffix + "X", "name": "ممنوع",
+    }).status_code == 404
+    assert client.post(f"{API}/quality/criteria", headers=own_headers, json={
+        "standard_id": standard_id, "code": suffix + "X", "name": "ممنوع",
+    }).status_code == 404
+    assert client.post(f"{API}/quality/kpis", headers=own_headers, json={
+        "criteria_id": criterion_id, "name": "ممنوع",
+    }).status_code == 404
+
+    assert client.patch(f"{API}/quality/frameworks/{framework_id}", headers=own_headers, json={"name": "ممنوع"}).status_code == 404
+    assert client.patch(f"{API}/quality/standards/{standard_id}", headers=own_headers, json={"name": "ممنوع"}).status_code == 404
+    assert client.patch(f"{API}/quality/criteria/{criterion_id}", headers=own_headers, json={"name": "ممنوع"}).status_code == 404
+    assert client.patch(f"{API}/quality/kpis/{kpi_id}", headers=own_headers, json={"name": "ممنوع"}).status_code == 404
+    assert client.delete(f"{API}/quality/frameworks/{framework_id}", headers=own_headers).status_code == 404
+    assert client.delete(f"{API}/quality/standards/{standard_id}", headers=own_headers).status_code == 404
+    assert client.delete(f"{API}/quality/criteria/{criterion_id}", headers=own_headers).status_code == 404
+    assert client.delete(f"{API}/quality/kpis/{kpi_id}", headers=own_headers).status_code == 404
+
+    payload = _criteria_xlsx([[suffix + "IMP", "عنصر ممنوع", None, None]])
+    imported = client.post(
+        f"{API}/quality/criteria/import-preview", headers=own_headers,
+        data={"standard_id": str(standard_id)},
+        files={"file": ("criteria.xlsx", payload,
+               "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    assert imported.status_code == 404
+
+    with SessionLocal() as db:
+        db.execute(delete(Users).where(Users.email == other_email))
+        db.execute(delete(Universities).where(Universities.id == other_id))
+        db.commit()
