@@ -371,3 +371,57 @@ def test_schedule_upload_and_manual_matching_respect_academic_scope(client, setu
 
 def university_id_for_faculty(db, faculty_id):
     return db.scalar(select(Faculties.university_id).where(Faculties.id == faculty_id))
+
+ 
+
+def test_quality_officer_is_limited_to_assigned_faculty_for_schedule_generation(client, setup, make_user):
+    university_id = university_id_for_faculty_id(setup["faculty_id"])
+    suffix = "T_QSCOPE_" + uuid.uuid4().hex[:6]
+    faculty = client.post(f"{API}/faculties", headers=setup["h"], json={
+        "university_id": university_id, "name": "كلية خارج النطاق", "code": suffix + "F",
+    })
+    assert faculty.status_code == 201, faculty.text
+    department = client.post(f"{API}/departments", headers=setup["h"], json={
+        "faculty_id": faculty.json()["id"], "name": "قسم خارج النطاق", "code": suffix + "D",
+    })
+    assert department.status_code == 201, department.text
+    program = client.post(f"{API}/programs", headers=setup["h"], json={
+        "department_id": department.json()["id"], "name": "برنامج خارج النطاق", "code": suffix + "P",
+    })
+    assert program.status_code == 201, program.text
+    with SessionLocal() as db:
+        db.add(Courses(
+            university_id=university_id, department_id=department.json()["id"],
+            course_code=suffix + "C", name="مقرر خارج النطاق",
+        ))
+        db.commit()
+
+    officer_email = make_user("quality_officer", faculty_id=setup["faculty_id"])
+    officer = auth(client, officer_email)
+    visible_courses = client.get(f"{API}/courses", headers=officer)
+    assert visible_courses.status_code == 200
+    assert all(item["code"] != suffix + "C" for item in visible_courses.json())
+
+    no_scope = client.post(
+        f"{API}/schedules", headers=officer, data={"semester_id": setup["semester_id"]},
+        files={"file": ("schedule.xlsx", schedule_file(setup["t"]), XLSX)},
+    )
+    assert no_scope.status_code == 404
+    foreign_program = client.post(
+        f"{API}/schedules", headers=officer,
+        data={"semester_id": setup["semester_id"], "program_id": program.json()["id"]},
+        files={"file": ("schedule.xlsx", schedule_file(setup["t"]), XLSX)},
+    )
+    assert foreign_program.status_code == 404
+
+    own_program = client.post(
+        f"{API}/schedules", headers=officer,
+        data={"semester_id": setup["semester_id"], "program_id": setup["program_id"]},
+        files={"file": ("schedule.xlsx", schedule_file(setup["t"]), XLSX)},
+    )
+    assert own_program.status_code == 201, own_program.text
+
+
+def university_id_for_faculty_id(faculty_id):
+    with SessionLocal() as db:
+        return db.scalar(select(Faculties.university_id).where(Faculties.id == faculty_id))
