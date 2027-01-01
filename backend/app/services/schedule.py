@@ -7,7 +7,7 @@ from openpyxl import load_workbook
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import (AcademicYears, Courses, CourseSections, ScheduleEntries, ScheduleUploads, Semesters)
+from app.models import (AcademicYears, Courses, CourseSections, Departments, Faculties, Programs, ScheduleEntries, ScheduleUploads, Semesters)
 from app.services.importer import FileError, cell_text, norm
 
 MAX_ROWS = 5000
@@ -85,9 +85,13 @@ def parse_schedule_file(data: bytes) -> list[dict]:
 
 
 class CourseIndex:
-    def __init__(self, db: Session, university_id: int):
-        self.courses = db.scalars(select(Courses).where(
-            Courses.university_id == university_id, Courses.is_active.is_(True))).all()
+    def __init__(self, db: Session, university_id: int, department_id: int | None = None):
+        stmt = select(Courses).where(
+            Courses.university_id == university_id, Courses.is_active.is_(True)
+        )
+        if department_id is not None:
+            stmt = stmt.where(Courses.department_id == department_id)
+        self.courses = db.scalars(stmt).all()
         self.by_code = {norm(c.course_code): c for c in self.courses}
         self.by_name = {}
         for c in self.courses:
@@ -142,6 +146,26 @@ def create_schedule(db: Session, university_id: int, user_id: int, data: bytes, 
         Semesters.id == semester_id, AcademicYears.university_id == university_id)).first()
     if ok is None:
         raise ScheduleError("invalid_semester")
+    if department_id is not None:
+        department = db.get(Departments, department_id)
+        faculty = db.get(Faculties, department.faculty_id) if department else None
+        if department is None or faculty is None:
+            raise ScheduleError("invalid_department")
+        if faculty.university_id != university_id:
+            raise ScheduleError("invalid_department")
+
+    if program_id is not None:
+        program = db.get(Programs, program_id)
+        department = db.get(Departments, program.department_id) if program else None
+        faculty = db.get(Faculties, department.faculty_id) if department else None
+        if program is None or department is None or faculty is None:
+            raise ScheduleError("invalid_program")
+        if faculty.university_id != university_id:
+            raise ScheduleError("invalid_program")
+        if department_id is not None and department_id != program.department_id:
+            raise ScheduleError("academic_scope_mismatch")
+        department_id = program.department_id
+
     rows = parse_schedule_file(data)
     if not rows:
         raise ScheduleError("empty_schedule")
@@ -151,7 +175,7 @@ def create_schedule(db: Session, university_id: int, user_id: int, data: bytes, 
                              parse_status="parsed", uploaded_by=user_id, parsed_at=dt.datetime.now(dt.timezone.utc))
     db.add(upload)
     db.flush()
-    index = CourseIndex(db, university_id)
+    index = CourseIndex(db, university_id, department_id)
     for r in rows:
         course, status, conf = index.match(r["code"], r["name"])
         section = resolve_section(db, course, semester_id, r["section"]) if course else None
@@ -196,6 +220,12 @@ def fix_entry(db: Session, university_id: int, entry_id: int, course_id: int, se
         raise ScheduleError("not_found")
     if course is None or course.university_id != university_id:
         raise ScheduleError("invalid_course")
+    if up.department_id is not None and course.department_id != up.department_id:
+        raise ScheduleError("invalid_course")
+    if up.program_id is not None:
+        program = db.get(Programs, up.program_id)
+        if program is None or course.department_id != program.department_id:
+            raise ScheduleError("invalid_course")
     section = resolve_section(db, course, up.semester_id, section_code)
     if section is None:
         raise ScheduleError("section_required")
