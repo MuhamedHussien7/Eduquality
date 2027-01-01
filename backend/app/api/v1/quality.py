@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import require_permission
 from app.core.database import get_db
 from app.models import Users
-from app.services.users import get_user_roles
+from app.services.users import get_single_user_university_id
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.v1.crud import make_crud_router
@@ -19,6 +19,68 @@ from app.models import (
 )
 
 router = APIRouter()
+
+
+
+def _quality_university_id(db: Session, user: Users) -> int:
+    university_id = get_single_user_university_id(db, user.id)
+    if university_id is None:
+        raise HTTPException(403, "ambiguous_university")
+    return university_id
+
+
+def _framework_scope(db, user):
+    return QualityFrameworks.university_id == _quality_university_id(db, user)
+
+
+def _standard_scope(db, user):
+    return Standards.framework_id.in_(
+        select(QualityFrameworks.id).where(
+            QualityFrameworks.university_id == _quality_university_id(db, user)
+        )
+    )
+
+
+def _criterion_scope(db, user):
+    return Criteria.standard_id.in_(
+        select(Standards.id).join(
+            QualityFrameworks, QualityFrameworks.id == Standards.framework_id
+        ).where(QualityFrameworks.university_id == _quality_university_id(db, user))
+    )
+
+
+def _kpi_scope(db, user):
+    return Kpis.criteria_id.in_(
+        select(Criteria.id).join(Standards, Standards.id == Criteria.standard_id)
+        .join(QualityFrameworks, QualityFrameworks.id == Standards.framework_id)
+        .where(QualityFrameworks.university_id == _quality_university_id(db, user))
+    )
+
+
+def _validate_framework_create(db, data, user):
+    if data.university_id != _quality_university_id(db, user):
+        raise HTTPException(404, "not_found")
+
+
+def _validate_standard_create(db, data, user):
+    if db.scalar(select(QualityFrameworks.id).where(
+        QualityFrameworks.id == data.framework_id, _framework_scope(db, user)
+    )) is None:
+        raise HTTPException(404, "not_found")
+
+
+def _validate_criterion_create(db, data, user):
+    if db.scalar(select(Standards.id).where(
+        Standards.id == data.standard_id, _standard_scope(db, user)
+    )) is None:
+        raise HTTPException(404, "not_found")
+
+
+def _validate_kpi_create(db, data, user):
+    if db.scalar(select(Criteria.id).where(
+        Criteria.id == data.criteria_id, _criterion_scope(db, user)
+    )) is None:
+        raise HTTPException(404, "not_found")
 
 
 class Out(BaseModel):
@@ -107,13 +169,13 @@ router.include_router(make_crud_router(
     prefix="/quality/frameworks", tag="quality", model=QualityFrameworks, entity="quality_framework",
     create_schema=FrameworkCreate, update_schema=FrameworkUpdate, out_schema=FrameworkOut,
     filters=("university_id",), children=[(Standards, "framework_id"), (ComplianceCheckRuns, "framework_id")],
-    writer_permission="framework.manage"))
+    writer_permission="framework.manage", scope_filter=_framework_scope, validate_create=_validate_framework_create))
 
 router.include_router(make_crud_router(
     prefix="/quality/standards", tag="quality", model=Standards, entity="quality_standard",
     create_schema=StandardCreate, update_schema=StandardUpdate, out_schema=StandardOut,
     filters=("framework_id",), children=[(Criteria, "standard_id"), (ComplianceCheckRuns, "standard_id")],
-    writer_permission="framework.manage"))
+    writer_permission="framework.manage", scope_filter=_standard_scope, validate_create=_validate_standard_create))
 
 router.include_router(make_crud_router(
     prefix="/quality/criteria", tag="quality", model=Criteria, entity="quality_criterion",
@@ -122,7 +184,7 @@ router.include_router(make_crud_router(
               (Evidence, "criteria_id"), (EvidenceRequirements, "criteria_id"),
               (ComplianceCheckRuns, "criteria_id"), (SurveyTemplateQuestions, "criteria_id"),
               (SurveyQuestions, "criteria_id")],
-    writer_permission="framework.manage"))
+    writer_permission="framework.manage", scope_filter=_criterion_scope, validate_create=_validate_criterion_create))
 
 router.include_router(make_crud_router(
     prefix="/quality/kpis", tag="quality", model=Kpis, entity="quality_kpi",
@@ -131,7 +193,7 @@ router.include_router(make_crud_router(
     children=[(Evidence, "kpi_id"), (EvidenceRequirements, "kpi_id"),
               (ComplianceCheckRuns, "kpi_id"), (KpiValues, "kpi_id"),
               (SurveyTemplateQuestions, "kpi_id"), (SurveyQuestions, "kpi_id")],
-    writer_permission="framework.manage"))
+    writer_permission="framework.manage", scope_filter=_kpi_scope, validate_create=_validate_kpi_create))
 
 
 # Bulk import for criteria (quality-standard elements). This is intentionally
@@ -146,11 +208,11 @@ CRITERIA_HEADERS = {
 
 
 def _criteria_standard_for_user(db: Session, standard_id: int, user: Users):
-    university_ids = {r["university_id"] for r in get_user_roles(db, user.id) if r.get("university_id") is not None}
+    university_id = _quality_university_id(db, user)
     standard = db.execute(
         select(Standards).join(QualityFrameworks, Standards.framework_id == QualityFrameworks.id)
-        .where(Standards.id == standard_id, QualityFrameworks.university_id.in_(university_ids))
-    ).scalar_one_or_none() if university_ids else None
+        .where(Standards.id == standard_id, QualityFrameworks.university_id == university_id)
+    ).scalar_one_or_none()
     if standard is None:
         raise HTTPException(404, "standard_not_found")
     return standard
