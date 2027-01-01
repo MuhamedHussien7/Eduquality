@@ -320,6 +320,7 @@ def test_schedule_upload_and_manual_matching_respect_academic_scope(client, setu
         db.flush()
         foreign_department_id = department.id
         foreign_program_id = foreign_program.id
+        db.commit()
 
     foreign_program_upload = upload(client, setup, program_id=foreign_program_id)
     assert foreign_program_upload.status_code == 422
