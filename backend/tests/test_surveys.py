@@ -329,18 +329,15 @@ def test_schedule_upload_and_manual_matching_respect_academic_scope(client, setu
     assert foreign_department_upload.json()["detail"] == "invalid_department"
 
     other_dept_code = "T_SCHED_LOCAL_" + uuid.uuid4().hex[:6]
-    with SessionLocal() as db:
-        local_department = Departments(
-            faculty_id=world_faculty_id(db, setup), name="قسم محلي آخر", code=other_dept_code
-        )
-        db.add(local_department)
-        db.flush()
-        local_program = Programs(
-            department_id=local_department.id, name="برنامج محلي آخر", code=other_dept_code + "P"
-        )
-        db.add(local_program)
-        db.flush()
-        local_department_id = local_department.id
+    local_department = client.post(f"{API}/departments", headers=setup["h"], json={
+        "faculty_id": setup["faculty_id"], "name": "قسم محلي آخر", "code": other_dept_code,
+    })
+    assert local_department.status_code == 201, local_department.text
+    local_department_id = local_department.json()["id"]
+    local_program = client.post(f"{API}/programs", headers=setup["h"], json={
+        "department_id": local_department_id, "name": "برنامج محلي آخر", "code": other_dept_code + "P",
+    })
+    assert local_program.status_code == 201, local_program.text
 
     mismatch = upload(
         client, setup, program_id=setup["program_id"], department_id=local_department_id
@@ -369,10 +366,6 @@ def test_schedule_upload_and_manual_matching_respect_academic_scope(client, setu
     with SessionLocal() as db:
         db.delete(db.get(Universities, other_id))
         db.commit()
-
-
-def world_faculty_id(db, setup):
-    return setup["faculty_id"]
 
 
 def university_id_for_faculty(db, faculty_id):
