@@ -1,9 +1,11 @@
 import uuid
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from app.core.database import SessionLocal
+from app.core.security import decode_access_token
+from app.models import Roles, UserRoles, Universities
 from tests.helpers import auth, make_xlsx
 
 API = "/api/v1"
@@ -28,6 +30,23 @@ def setup(client, world):
     year = next(y for y in years if y["name"] == world["year"])
     sem = client.get(f"{API}/semesters?academic_year_id={year['id']}", headers=h).json()[0]
     return {**world, "semester_id": sem["id"], "t": t}
+
+
+
+def add_cross_university_assignment(user_id):
+    with SessionLocal() as db:
+        university = Universities(
+            name="T Cross-University",
+            code="T_" + uuid.uuid4().hex[:8],
+        )
+        db.add(university)
+        db.flush()
+        role_id = db.scalar(select(Roles.id).where(
+            Roles.code == "quality_officer", Roles.university_id.is_(None)
+        ))
+        db.add(UserRoles(user_id=user_id, role_id=role_id, university_id=university.id))
+        db.commit()
+        return university.id
 
 
 def schedule_file(t):
@@ -259,6 +278,21 @@ def test_permissions(client, make_user, setup):
 def _faculty_id(setup):
     with SessionLocal() as db:
         return db.execute(text("SELECT id FROM faculties WHERE code=:c"), {"c": setup["tag"]}).scalar_one()
+
+
+
+def test_survey_endpoints_reject_ambiguous_university_assignments(client, setup):
+    user_id = decode_access_token(setup["h"]["Authorization"].split()[1])
+    other_university_id = add_cross_university_assignment(user_id)
+    try:
+        for endpoint in ("/surveys", "/courses", "/survey-templates"):
+            response = client.get(f"{API}{endpoint}", headers=setup["h"])
+            assert response.status_code == 403
+            assert response.json()["detail"] == "ambiguous_university"
+    finally:
+        with SessionLocal() as db:
+            db.delete(db.get(Universities, other_university_id))
+            db.commit()
 
 
 def test_course_list_for_manual_matching(client, setup):
