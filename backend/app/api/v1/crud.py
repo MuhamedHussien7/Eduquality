@@ -37,15 +37,19 @@ def _audit(db: Session, user, action: str, entity: str, entity_id: int, details:
 
 
 def make_crud_router(*, prefix, tag, model, entity, create_schema, update_schema, out_schema,
-                     filters=(), children=(), pre_save=None, writer_permission="org.manage"):
+                     filters=(), children=(), pre_save=None, writer_permission="org.manage",
+                     scope_filter=None, validate_create=None):
     """children: [(ChildModel, "fk_column_name"), ...] that block deletion.
     pre_save(db, obj): optional hook run before the row is written."""
     router = APIRouter(prefix=prefix, tags=[tag])
     writer = require_permission(writer_permission)
 
+    def _scoped(stmt, db, user):
+        return stmt.where(scope_filter(db, user)) if scope_filter else stmt
+
     @router.get("", response_model=list[out_schema])
-    def list_items(request: Request, db: Session = Depends(get_db), _=Depends(get_current_user)):
-        stmt = select(model).order_by(model.id)
+    def list_items(request: Request, db: Session = Depends(get_db), user=Depends(get_current_user)):
+        stmt = _scoped(select(model), db, user).order_by(model.id)
         for name in filters:
             raw = request.query_params.get(name)
             if raw is not None:
@@ -57,6 +61,8 @@ def make_crud_router(*, prefix, tag, model, entity, create_schema, update_schema
 
     @router.post("", response_model=out_schema, status_code=status.HTTP_201_CREATED)
     def create_item(data: create_schema, db: Session = Depends(get_db), user=Depends(writer)):
+        if validate_create:
+            validate_create(db, data, user)
         obj = model(**data.model_dump())
         try:
             if pre_save:
@@ -72,7 +78,7 @@ def make_crud_router(*, prefix, tag, model, entity, create_schema, update_schema
 
     @router.patch("/{item_id}", response_model=out_schema)
     def update_item(item_id: int, data: update_schema, db: Session = Depends(get_db), user=Depends(writer)):
-        obj = db.get(model, item_id)
+        obj = db.scalars(_scoped(select(model).where(model.id == item_id), db, user)).first()
         if obj is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
         changes = data.model_dump(exclude_unset=True)
