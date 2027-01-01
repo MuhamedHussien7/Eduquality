@@ -7,11 +7,12 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import require_any_permission, require_permission
 from app.core.database import get_db
-from app.models import Courses, SurveyQuestions, SurveyResponses, Surveys, SurveyTemplateQuestions, SurveyTemplates, Users
+from app.models import CourseSections, Courses, ScheduleEntries, ScheduleUploads, SurveyQuestions, SurveyResponses, Surveys, SurveyTemplateQuestions, SurveyTemplates, Users
 from app.services.importer import FileError
 from app.services.schedule import ScheduleError, create_schedule, fix_entry, schedule_view
 from app.services.surveys import SurveyError, generate_surveys, list_surveys
 from app.services.users import get_single_user_university_id
+from app.services.survey_access import course_scope_clause, get_user_survey_scope, schedule_scope_allows, survey_scope_clause
 
 router = APIRouter(tags=["surveys"])
 MAX_BYTES = 5 * 1024 * 1024
@@ -26,6 +27,23 @@ def university_of(db: Session, user: Users) -> int:
     return university_id
 
 
+
+def _access_scope(db: Session, user: Users, permission_codes: set[str]):
+    university_id = university_of(db, user)
+    scope = get_user_survey_scope(db, user.id, permission_codes)
+    if scope is None:
+        raise HTTPException(403, "ambiguous_university")
+    return university_id, scope
+
+
+def _visible_upload(db: Session, upload_id: int, university_id: int, scope: dict) -> ScheduleUploads:
+    upload = db.get(ScheduleUploads, upload_id)
+    if (upload is None or upload.university_id != university_id
+            or not schedule_scope_allows(db, scope, upload.program_id, upload.department_id)):
+        raise HTTPException(404, "not_found")
+    return upload
+
+
 def _raise(e):
     if isinstance(e, ScheduleError):
         raise HTTPException(404 if e.code == "not_found" else 422, e.code)
@@ -34,8 +52,8 @@ def _raise(e):
 
 # ---------------------------------------------------------------- templates
 @router.get("/survey-templates")
-def templates(db: Session = Depends(get_db), user: Users = Depends(viewer)):
-    uid = university_of(db, user)
+def templates(db: Session = Depends(get_db), user: Users = Depends(generator)):
+    uid, _scope = _access_scope(db, user, {"survey.generate"})
     counts = dict(db.execute(select(SurveyTemplateQuestions.template_id, func.count())
                              .group_by(SurveyTemplateQuestions.template_id)).all())
     rows = db.scalars(select(SurveyTemplates).where(SurveyTemplates.university_id == uid,
@@ -45,10 +63,12 @@ def templates(db: Session = Depends(get_db), user: Users = Depends(viewer)):
 
 
 @router.get("/courses")
-def courses(db: Session = Depends(get_db), user: Users = Depends(viewer)):
-    """Compact course list (used to fix schedule rows that could not be matched automatically)."""
+def courses(db: Session = Depends(get_db), user: Users = Depends(generator)):
+    """Compact course list limited to the generator's assigned academic scope."""
+    uid, scope = _access_scope(db, user, {"survey.generate"})
     rows = db.execute(select(Courses.id, Courses.course_code, Courses.name).where(
-        Courses.university_id == university_of(db, user), Courses.is_active.is_(True)).order_by(Courses.course_code))
+        Courses.university_id == uid, Courses.is_active.is_(True),
+        course_scope_clause(scope)).order_by(Courses.course_code))
     return [{"id": i, "code": c, "name": n} for i, c, n in rows]
 
 
@@ -64,7 +84,9 @@ async def upload_schedule(
     data = await file.read()
     if len(data) > MAX_BYTES:
         raise HTTPException(413, "file_too_large")
-    uid = university_of(db, user)
+    uid, scope = _access_scope(db, user, {"survey.generate"})
+    if not schedule_scope_allows(db, scope, program_id, department_id):
+        raise HTTPException(404, "not_found")
     try:
         upload_id = create_schedule(db, uid, user.id, data, file.filename, semester_id=semester_id,
                                     program_id=program_id, department_id=department_id, level=level)
@@ -79,7 +101,9 @@ async def upload_schedule(
 
 @router.get("/schedules/{upload_id}")
 def get_schedule(upload_id: int, db: Session = Depends(get_db), user: Users = Depends(generator)):
-    view = schedule_view(db, upload_id, university_of(db, user))
+    uid, scope = _access_scope(db, user, {"survey.generate"})
+    _visible_upload(db, upload_id, uid, scope)
+    view = schedule_view(db, upload_id, uid)
     if view is None:
         raise HTTPException(404, "not_found")
     return view
@@ -92,8 +116,15 @@ class FixIn(BaseModel):
 
 @router.patch("/schedule-entries/{entry_id}")
 def fix_schedule_entry(entry_id: int, data: FixIn, db: Session = Depends(get_db), user: Users = Depends(generator)):
+    uid, scope = _access_scope(db, user, {"survey.generate"})
+    upload = db.scalars(select(ScheduleUploads).join(
+        ScheduleEntries, ScheduleEntries.schedule_upload_id == ScheduleUploads.id
+    ).where(ScheduleEntries.id == entry_id)).first()
+    if (upload is None or upload.university_id != uid
+            or not schedule_scope_allows(db, scope, upload.program_id, upload.department_id)):
+        raise HTTPException(404, "not_found")
     try:
-        fix_entry(db, university_of(db, user), entry_id, data.course_id, data.section_code)
+        fix_entry(db, uid, entry_id, data.course_id, data.section_code)
     except ScheduleError as e:
         db.rollback()
         _raise(e)
@@ -108,8 +139,10 @@ class GenerateIn(BaseModel):
 
 @router.post("/schedules/{upload_id}/generate")
 def generate(upload_id: int, data: GenerateIn, db: Session = Depends(get_db), user: Users = Depends(generator)):
+    uid, scope = _access_scope(db, user, {"survey.generate"})
+    _visible_upload(db, upload_id, uid, scope)
     try:
-        return generate_surveys(db, university_id=university_of(db, user), user_id=user.id, upload_id=upload_id,
+        return generate_surveys(db, university_id=uid, user_id=user.id, upload_id=upload_id,
                                 template_id=data.template_id, open_at=data.open_at, close_at=data.close_at)
     except SurveyError as e:
         db.rollback()
@@ -119,7 +152,10 @@ def generate(upload_id: int, data: GenerateIn, db: Session = Depends(get_db), us
 # ---------------------------------------------------------------- surveys
 @router.get("/surveys")
 def surveys(semester_id: int | None = None, db: Session = Depends(get_db), user: Users = Depends(viewer)):
-    return list_surveys(db, university_of(db, user), semester_id)
+    uid, scope = _access_scope(
+        db, user, {"survey.view_results", "survey.analyze", "survey.generate"}
+    )
+    return list_surveys(db, uid, semester_id, scope)
 
 
 class SurveyPatch(BaseModel):
@@ -129,8 +165,11 @@ class SurveyPatch(BaseModel):
 
 
 def _own_survey(db, user, survey_id) -> Surveys:
-    s = db.get(Surveys, survey_id)
-    if s is None or s.university_id != university_of(db, user):
+    uid, scope = _access_scope(db, user, {"survey.generate"})
+    s = db.scalars(select(Surveys).where(
+        Surveys.id == survey_id, Surveys.university_id == uid, survey_scope_clause(scope)
+    )).first()
+    if s is None:
         raise HTTPException(404, "not_found")
     return s
 
