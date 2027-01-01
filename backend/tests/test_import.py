@@ -6,10 +6,11 @@ from fastapi import HTTPException
 
 import pytest
 from openpyxl import Workbook, load_workbook
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from app.api.v1.imports import _university_id
 from app.core.database import SessionLocal
+from app.models import Faculties
 from tests.helpers import auth, make_xlsx
 
 API = "/api/v1/import"
@@ -199,3 +200,58 @@ def test_section_rejects_unknown_delivery_mode_and_rolls_back(client, world):
     assert not rep["ok"] and not rep["committed"]
     assert errors and "نمط الدراسة" in errors[0]["message"]
     assert counts() == [0, 0, 0]
+
+ 
+
+def test_quality_officer_import_and_template_are_limited_to_assigned_faculty(client, world, make_user):
+    suffix = world["tag"] + "OTHER"
+    faculty = client.post("/api/v1/faculties", headers=world["h"], json={
+        "university_id": university_id_for_faculty(world["faculty_id"]),
+        "name": "كلية خارج النطاق", "code": suffix + "F",
+    })
+    assert faculty.status_code == 201, faculty.text
+    department = client.post("/api/v1/departments", headers=world["h"], json={
+        "faculty_id": faculty.json()["id"], "name": "قسم خارج النطاق", "code": suffix + "D",
+    })
+    assert department.status_code == 201, department.text
+    program = client.post("/api/v1/programs", headers=world["h"], json={
+        "department_id": department.json()["id"], "name": "برنامج خارج النطاق", "code": suffix + "P",
+    })
+    assert program.status_code == 201, program.text
+
+    officer_email = make_user("quality_officer", faculty_id=world["faculty_id"])
+    officer = auth(client, officer_email)
+    template = client.get(f"{API}/template", headers=officer)
+    assert template.status_code == 200
+    workbook = load_workbook(BytesIO(template.content), data_only=True)
+    reference_codes = {row[1] for row in workbook["الأكواد"].iter_rows(min_row=2, values_only=True) if row[1]}
+    assert world["tag"] in reference_codes
+    assert world["tag"] + "D" in reference_codes
+    assert world["tag"] + "P" in reference_codes
+    assert suffix + "F" not in reference_codes
+    assert suffix + "D" not in reference_codes
+    assert suffix + "P" not in reference_codes
+
+    allowed = client.post(
+        f"{API}/preview", headers=officer,
+        files={"file": ("allowed.xlsx", good_file(world), XLSX)},
+    )
+    assert allowed.status_code == 200
+    assert allowed.json()["ok"] is True
+
+    foreign_file = make_xlsx({
+        "المواد": [["كود المقرر", "اسم المقرر", "كود القسم"],
+                   [suffix + "C", "مقرر خارج النطاق", suffix + "D"]],
+    })
+    rejected = client.post(
+        f"{API}/preview", headers=officer,
+        files={"file": ("foreign.xlsx", foreign_file, XLSX)},
+    )
+    assert rejected.status_code == 200
+    assert rejected.json()["ok"] is False
+    assert sheet(rejected.json(), "courses")["error_count"] == 1
+
+
+def university_id_for_faculty(faculty_id):
+    with SessionLocal() as db:
+        return db.scalar(select(Faculties.university_id).where(Faculties.id == faculty_id))
