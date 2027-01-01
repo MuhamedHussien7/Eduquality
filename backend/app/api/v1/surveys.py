@@ -11,7 +11,7 @@ from app.models import Courses, SurveyQuestions, SurveyResponses, Surveys, Surve
 from app.services.importer import FileError
 from app.services.schedule import ScheduleError, create_schedule, fix_entry, schedule_view
 from app.services.surveys import SurveyError, generate_surveys, list_surveys
-from app.services.users import get_user_roles
+from app.services.users import get_single_user_university_id
 
 router = APIRouter(tags=["surveys"])
 MAX_BYTES = 5 * 1024 * 1024
@@ -20,10 +20,10 @@ viewer = require_any_permission("survey.generate", "survey.view_results")
 
 
 def university_of(db: Session, user: Users) -> int:
-    roles = get_user_roles(db, user.id)
-    if not roles:
-        raise HTTPException(403, "forbidden")
-    return roles[0]["university_id"]
+    university_id = get_single_user_university_id(db, user.id)
+    if university_id is None:
+        raise HTTPException(403, "ambiguous_university")
+    return university_id
 
 
 def _raise(e):
