@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.api.v1.crud import make_crud_router
 from app.models import (
     ComplianceCheckRuns, Criteria, Evidence, EvidenceRequirements, Kpis, KpiValues,
-    QualityAssessments, QualityFrameworks, Standards, SurveyQuestions, SurveyTemplateQuestions,
+    QualityAssessments, QualityFrameworks, Standards, SurveyQuestions, SurveyTemplateQuestions, Universities,
 )
 
 router = APIRouter()
@@ -58,27 +58,42 @@ def _kpi_scope(db, user):
 
 
 def _validate_framework_create(db, data, user):
+    if db.get(Universities, data.university_id) is None:
+        raise HTTPException(422, "invalid_reference")
     if data.university_id != _quality_university_id(db, user):
         raise HTTPException(404, "not_found")
 
 
 def _validate_standard_create(db, data, user):
-    if db.scalar(select(QualityFrameworks.id).where(
-        QualityFrameworks.id == data.framework_id, _framework_scope(db, user)
-    )) is None:
+    framework = db.get(QualityFrameworks, data.framework_id)
+    if framework is None:
+        raise HTTPException(422, "invalid_reference")
+    if framework.university_id != _quality_university_id(db, user):
         raise HTTPException(404, "not_found")
 
 
 def _validate_criterion_create(db, data, user):
-    if db.scalar(select(Standards.id).where(
-        Standards.id == data.standard_id, _standard_scope(db, user)
+    standard = db.get(Standards, data.standard_id)
+    if standard is None:
+        raise HTTPException(422, "invalid_reference")
+    if db.scalar(select(QualityFrameworks.id).join(
+        Standards, Standards.framework_id == QualityFrameworks.id
+    ).where(
+        Standards.id == data.standard_id,
+        QualityFrameworks.university_id == _quality_university_id(db, user),
     )) is None:
         raise HTTPException(404, "not_found")
 
 
 def _validate_kpi_create(db, data, user):
-    if db.scalar(select(Criteria.id).where(
-        Criteria.id == data.criteria_id, _criterion_scope(db, user)
+    criterion = db.get(Criteria, data.criteria_id)
+    if criterion is None:
+        raise HTTPException(422, "invalid_reference")
+    if db.scalar(select(QualityFrameworks.id).join(
+        Standards, Standards.framework_id == QualityFrameworks.id
+    ).join(Criteria, Criteria.standard_id == Standards.id).where(
+        Criteria.id == data.criteria_id,
+        QualityFrameworks.university_id == _quality_university_id(db, user),
     )) is None:
         raise HTTPException(404, "not_found")
 
