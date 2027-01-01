@@ -1,13 +1,14 @@
 from io import BytesIO
+import uuid
 
 import pytest
 from docx import Document
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from app.core.database import SessionLocal
 from app.core.security import decode_access_token
-from app.models import Universities
-from tests.helpers import auth
+from app.models import Courses, Departments, Faculties, FacultyMembers, InstructorAssignments, Programs, Surveys, Universities
+from tests.helpers import auth, make_xlsx
 from tests.test_surveys import (API, _faculty_id, add_cross_university_assignment, client_token, make_survey, setup, surveys_of)  # noqa: F401
 
 COMMENTS = [  # one dict per response: (liked, disliked, suggestion)
