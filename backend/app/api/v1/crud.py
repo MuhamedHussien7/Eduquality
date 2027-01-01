@@ -97,7 +97,7 @@ def make_crud_router(*, prefix, tag, model, entity, create_schema, update_schema
 
     @router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_item(item_id: int, db: Session = Depends(get_db), user=Depends(writer)):
-        obj = db.get(model, item_id)
+        obj = db.scalars(_scoped(select(model).where(model.id == item_id), db, user)).first()
         if obj is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
         for child, column in children:
