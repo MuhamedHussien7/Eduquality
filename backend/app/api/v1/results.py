@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Response
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_any_permission, require_permission
@@ -6,7 +7,7 @@ from app.core.database import get_db
 from app.models import GeneratedReports, Surveys, Users
 from app.services.analysis import compute_results, public, save_run
 from app.services.report_docx import build_report
-from app.services.users import get_single_user_university_id
+from app.services.survey_access import get_user_survey_scope, survey_scope_clause
 
 router = APIRouter(tags=["results"])
 viewer = require_any_permission("survey.view_results", "survey.analyze", "survey.generate")
@@ -15,24 +16,30 @@ reporter = require_permission("report.generate")
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
-def _survey(db: Session, user: Users, survey_id: int) -> Surveys:
-    university_id = get_single_user_university_id(db, user.id)
-    s = db.get(Surveys, survey_id)
-    if s is None or university_id is None or s.university_id != university_id:
+def _survey(db: Session, user: Users, survey_id: int, permission_codes: set[str]) -> Surveys:
+    scope = get_user_survey_scope(db, user.id, permission_codes)
+    if scope is None:
         raise HTTPException(404, "not_found")
-    return s
+    survey = db.scalars(select(Surveys).where(
+        Surveys.id == survey_id,
+        Surveys.university_id == scope["university_id"],
+        survey_scope_clause(scope),
+    )).first()
+    if survey is None:
+        raise HTTPException(404, "not_found")
+    return survey
 
 
 @router.get("/surveys/{survey_id}/results")
 def results(survey_id: int, db: Session = Depends(get_db), user: Users = Depends(viewer)):
     """Live numbers (nothing is saved)."""
-    return public(compute_results(db, _survey(db, user, survey_id)))
+    return public(compute_results(db, _survey(db, user, survey_id, {"survey.view_results", "survey.analyze", "survey.generate"})))
 
 
 @router.post("/surveys/{survey_id}/analysis")
 def run_analysis(survey_id: int, db: Session = Depends(get_db), user: Users = Depends(analyzer)):
     """Computes the results and stores them as an analysis run (statistics + comment sentiment / topics)."""
-    s = _survey(db, user, survey_id)
+    s = _survey(db, user, survey_id, {"survey.analyze"})
     r = compute_results(db, s)
     run = save_run(db, s, r, user.id)
     return {"run_id": run.id, **public(r)}
@@ -41,7 +48,7 @@ def run_analysis(survey_id: int, db: Session = Depends(get_db), user: Users = De
 @router.post("/surveys/{survey_id}/report")
 def make_report(survey_id: int, db: Session = Depends(get_db), user: Users = Depends(reporter)):
     """Saves an analysis run and returns the Word report built from it."""
-    s = _survey(db, user, survey_id)
+    s = _survey(db, user, survey_id, {"report.generate"})
     r = compute_results(db, s)
     run = save_run(db, s, r, user.id)
     data = build_report(r)
