@@ -3,7 +3,7 @@ import uuid
 import pytest
 from sqlalchemy import text, select, delete
 
-from app.models import Universities, Users
+from app.models import Faculties, Universities, Users, Roles, UserRoles
 from app.services.users import create_user
 
 from app.core.database import SessionLocal
@@ -150,7 +150,7 @@ def test_organization_data_is_isolated_between_universities(
         db.flush()
         other_university_id = other_university.id
         create_user(
-            db, email=other_email, password="SecureTestPassword123",
+            db, email=other_email, password="Test-pass-123",
             first_name="Other", last_name="Admin", role_code="super_admin",
             university_id=other_university_id,
         )
@@ -240,9 +240,11 @@ def test_organization_crud_rejects_ambiguous_university_assignments(
         db.add(other)
         db.flush()
         user = db.scalar(select(Users).where(Users.email == email))
-        from app.models import UserRoles, Roles
-        role = db.scalar(select(Roles).where(Roles.code == "super_admin", Roles.university_id.is_(None)))
-        db.add(UserRoles(user_id=user.id, role_id=role.id, university_id=other.id))
+        role = db.scalar(select(Roles).where(Roles.code == "quality_officer", Roles.university_id.is_(None)))
+        faculty = Faculties(university_id=other.id, name="كلية إضافية", code=other_code + "F")
+        db.add(faculty)
+        db.flush()
+        db.add(UserRoles(user_id=user.id, role_id=role.id, university_id=other.id, faculty_id=faculty.id))
         db.commit()
         other_id = other.id
         user_id = user.id
