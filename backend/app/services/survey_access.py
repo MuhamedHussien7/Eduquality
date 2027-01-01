@@ -14,7 +14,7 @@ from app.models import (
 from app.services.users import get_single_user_university_id
 
 
-def get_user_survey_scope(db: Session, user_id: int, permission_codes: set[str]) -> dict | None:
+def get_user_academic_scope(db: Session, user_id: int, permission_codes: set[str]) -> dict | None:
     """Return the academic scope of role assignments that grant these permissions.
 
     None means the user's university context is absent or ambiguous. A scope
@@ -159,3 +159,7 @@ def schedule_scope_allows(db: Session, scope: dict, program_id: int | None,
     if program_id is not None and department_id is not None:
         return program_department_id == department_id
     return True
+
+
+# Backwards-compatible name for the survey endpoints.
+get_user_survey_scope = get_user_academic_scope
