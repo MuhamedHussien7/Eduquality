@@ -7,6 +7,7 @@ on:
   pull_request:
     branches:
       - feature/phase-1-permission-scopes
+      - feature/role-based-login
 
 permissions:
   contents: read
