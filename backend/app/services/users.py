@@ -56,6 +56,17 @@ def get_user_roles(db: Session, user_id: int) -> list[dict]:
     ]
 
 
+
+def get_single_user_university_id(db: Session, user_id: int) -> int | None:
+    """Return the user's university only when all role assignments agree."""
+    university_ids = set(db.scalars(
+        select(UserRoles.university_id).where(UserRoles.user_id == user_id)
+    ).all())
+    if not university_ids or None in university_ids or len(university_ids) != 1:
+        return None
+    return next(iter(university_ids))
+
+
 def create_user(
     db: Session, *, email: str, password: str, first_name: str, last_name: str,
     role_code: str, university_id: int, faculty_id: int | None = None,
