@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.security import respondent_hash
+from app.services.survey_access import survey_scope_clause
 from app.models import (AcademicYears, Courses, CourseSections, Enrollments, Feedback, ScheduleEntries,
                         ScheduleUploads, SemesterSurveyCycles, Semesters, SurveyAnswers, SurveyGenerationBatches,
                         SurveyQuestionOptions, SurveyQuestionSnapshotOptions, SurveyQuestions, SurveyResponses,
@@ -227,12 +228,15 @@ def submit_response(db: Session, survey: Surveys, client_token: str, answers: li
 
 
 # ------------------------------------------------------------------ listing
-def list_surveys(db: Session, university_id: int, semester_id: int | None = None) -> list[dict]:
+def list_surveys(db: Session, university_id: int, semester_id: int | None = None,
+                 scope: dict | None = None) -> list[dict]:
     stmt = (select(Surveys, CourseSections, Courses)
             .outerjoin(CourseSections, CourseSections.id == Surveys.course_section_id)
             .outerjoin(Courses, Courses.id == CourseSections.course_id)
             .where(Surveys.university_id == university_id, Surveys.status != "archived")
             .order_by(Surveys.id.desc()))
+    if scope is not None:
+        stmt = stmt.where(survey_scope_clause(scope))
     if semester_id:
         stmt = stmt.where(Surveys.semester_id == semester_id)
     rows = db.execute(stmt).all()
