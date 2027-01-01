@@ -1,9 +1,10 @@
 import uuid
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from app.core.database import SessionLocal
+from app.models import Courses, Departments, Faculties, Programs, Universities
 from tests.helpers import auth, make_xlsx
 
 API = "/api/v1"
@@ -265,3 +266,81 @@ def test_course_list_for_manual_matching(client, setup):
     items = client.get(f"{API}/courses", headers=setup["h"]).json()
     mine = [c["code"] for c in items if c["code"].startswith(setup["t"])]
     assert sorted(mine) == [setup["t"] + "C1", setup["t"] + "C2"]
+
+ 
+
+def test_schedule_upload_and_manual_matching_respect_academic_scope(client, setup):
+    other_code = "T_SCHED_" + uuid.uuid4().hex[:8]
+    with SessionLocal() as db:
+        other = Universities(name="جامعة جدول أخرى", code=other_code)
+        db.add(other)
+        db.flush()
+        other_id = other.id
+        faculty = Faculties(university_id=other_id, name="كلية أخرى", code=other_code + "F")
+        db.add(faculty)
+        db.flush()
+        department = Departments(faculty_id=faculty.id, name="قسم آخر", code=other_code + "D")
+        db.add(department)
+        db.flush()
+        foreign_program = Programs(department_id=department.id, name="برنامج آخر", code=other_code + "P")
+        db.add(foreign_program)
+        db.flush()
+        foreign_department_id = department.id
+        foreign_program_id = foreign_program.id
+
+    foreign_program_upload = upload(client, setup, program_id=foreign_program_id)
+    assert foreign_program_upload.status_code == 422
+    assert foreign_program_upload.json()["detail"] == "invalid_program"
+    foreign_department_upload = upload(client, setup, department_id=foreign_department_id)
+    assert foreign_department_upload.status_code == 422
+    assert foreign_department_upload.json()["detail"] == "invalid_department"
+
+    other_dept_code = "T_SCHED_LOCAL_" + uuid.uuid4().hex[:6]
+    with SessionLocal() as db:
+        local_department = Departments(
+            faculty_id=world_faculty_id(db, setup), name="قسم محلي آخر", code=other_dept_code
+        )
+        db.add(local_department)
+        db.flush()
+        local_program = Programs(
+            department_id=local_department.id, name="برنامج محلي آخر", code=other_dept_code + "P"
+        )
+        db.add(local_program)
+        db.flush()
+        local_department_id = local_department.id
+
+    mismatch = upload(
+        client, setup, program_id=setup["program_id"], department_id=local_department_id
+    )
+    assert mismatch.status_code == 422
+    assert mismatch.json()["detail"] == "academic_scope_mismatch"
+
+    scoped_upload = upload(client, setup, program_id=setup["program_id"]).json()
+    with SessionLocal() as db:
+        outside_course = Courses(
+            university_id=university_id_for_faculty(db, setup["faculty_id"]),
+            department_id=local_department_id, course_code=other_dept_code + "C",
+            name="مقرر خارج البرنامج",
+        )
+        db.add(outside_course)
+        db.flush()
+        outside_course_id = outside_course.id
+    entry_id = scoped_upload["entries"][0]["id"]
+    rejected = client.patch(
+        f"{API}/schedule-entries/{entry_id}", headers=setup["h"],
+        json={"course_id": outside_course_id},
+    )
+    assert rejected.status_code == 422
+    assert rejected.json()["detail"] == "invalid_course"
+
+    with SessionLocal() as db:
+        db.delete(db.get(Universities, other_id))
+        db.commit()
+
+
+def world_faculty_id(db, setup):
+    return setup["faculty_id"]
+
+
+def university_id_for_faculty(db, faculty_id):
+    return db.scalar(select(Faculties.university_id).where(Faculties.id == faculty_id))
