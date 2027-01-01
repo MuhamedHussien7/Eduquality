@@ -52,7 +52,7 @@ def _sheet(wb, title, headers, rows, widths=None):
     return ws
 
 
-def build_template(db: Session, university_id: int) -> bytes:
+def build_template(db: Session, university_id: int, scope: dict | None = None) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = "تعليمات"
@@ -68,20 +68,31 @@ def build_template(db: Session, university_id: int) -> bytes:
         _sheet(wb, title, headers, rows)
 
     ref = [["النوع", "الكود / الاسم", "الاسم", "يتبع"]]
-    faculties = db.execute(select(Faculties.id, Faculties.code, Faculties.name)
-                           .where(Faculties.university_id == university_id).order_by(Faculties.code)).all()
+    faculty_stmt = select(Faculties.id, Faculties.code, Faculties.name).where(
+        Faculties.university_id == university_id
+    )
+    scoped = scope is not None and not scope.get("all", False)
+    if scoped:
+        faculty_stmt = faculty_stmt.where(Faculties.id.in_(scope["faculty_ids"]))
+    faculties = db.execute(faculty_stmt.order_by(Faculties.code)).all()
     fac_code = {i: c for i, c, _ in faculties}
     for _, c, n in faculties:
         ref.append(["كلية", c, n, ""])
-    depts = db.execute(select(Departments.id, Departments.code, Departments.name, Departments.faculty_id)
-                       .join(Faculties).where(Faculties.university_id == university_id)
-                       .order_by(Departments.code)).all()
+    dept_stmt = select(Departments.id, Departments.code, Departments.name, Departments.faculty_id).join(
+        Faculties
+    ).where(Faculties.university_id == university_id)
+    if scoped:
+        dept_stmt = dept_stmt.where(Departments.id.in_(scope["department_ids"]))
+    depts = db.execute(dept_stmt.order_by(Departments.code)).all()
     dept_code = {i: c for i, c, _, _ in depts}
     for _, c, n, f in depts:
         ref.append(["قسم", c, n, fac_code.get(f, "")])
-    for c, n, d in db.execute(select(Programs.code, Programs.name, Programs.department_id).join(Departments)
-                              .join(Faculties).where(Faculties.university_id == university_id)
-                              .order_by(Programs.code)):
+    program_stmt = select(Programs.code, Programs.name, Programs.department_id).join(
+        Departments
+    ).join(Faculties).where(Faculties.university_id == university_id)
+    if scoped:
+        program_stmt = program_stmt.where(Departments.id.in_(scope["department_ids"]))
+    for c, n, d in db.execute(program_stmt.order_by(Programs.code)):
         ref.append(["برنامج", c, n, dept_code.get(d, "")])
     for y, s in db.execute(select(AcademicYears.name, Semesters.name).join(Semesters)
                            .where(AcademicYears.university_id == university_id)
